@@ -34,6 +34,21 @@
     <button class="ah-tab" id="tab-settings" onclick="switchTab('settings')" role="tab">⚙️ 설정</button>
   </nav>
   <button class="voice-btn" id="voice-quick-btn" onclick="openSheetWithVoice()" aria-label="음성으로 추가" title="음성으로 할 일 추가">🎤</button>
+
+  <div class="sync-dot" id="sync-dot" hidden title="동기화 상태"></div>
+
+  <div id="gbtn" class="gbtn-slot"></div>
+
+  <button class="acct-btn" id="acct-btn" onclick="toggleAcctMenu()" hidden aria-label="계정">
+    <img id="acct-img" alt="" referrerpolicy="no-referrer">
+    <span id="acct-name"></span>
+  </button>
+  <div class="acct-menu" id="acct-menu" hidden>
+    <div class="am-email" id="acct-email"></div>
+    <button class="am-item" onclick="syncNow(true)">지금 동기화</button>
+    <button class="am-item am-out" onclick="signOut()">로그아웃</button>
+  </div>
+
   <button class="install-btn" id="install-btn" onclick="showInstallModal()" aria-label="앱 설치">
     <span class="ib-text">앱 설치</span><span class="ib-icon">↓</span>
   </button>
@@ -183,6 +198,7 @@
   </div>
 </div>
 
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="app.js"></script>
 </body>
 </html>

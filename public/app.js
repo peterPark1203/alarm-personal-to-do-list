@@ -4,6 +4,10 @@
 const REPEAT      = { none:'반복 없음', daily:'매일', weekly:'매주', weekday:'평일', monthly:'매월' };
 const REPEAT_ICON = { none:'', daily:'🔄', weekly:'📅', weekday:'💼', monthly:'🗓️' };
 
+// loadTodos()가 초기화 시점에 참조하므로 반드시 상단에 선언
+const SEED_KEY = 'alarm-todo-seed';
+const TOK_KEY  = 'alarm-todo-token';
+
 // ── State ───────────────────────────────────────────────
 let activeTab   = 'today';
 let currentRep  = 'none';
@@ -285,27 +289,205 @@ function openSheetWithVoice() {
   setTimeout(startVoice, 420);
 }
 
+// ── 계정 & 동기화 ────────────────────────────────────────
+let idToken   = null;
+let account   = null;
+let syncTimer = null;
+let clientId  = null;
+
+function setSyncDot(state) {
+  const d = document.getElementById('sync-dot');
+  if (!d) return;
+  d.hidden = !account;
+  d.className = 'sync-dot' + (state ? ' ' + state : '');
+}
+
+async function initAuth() {
+  try {
+    const cfg = await fetch('/api/config').then(r => r.json());
+    clientId = cfg.clientId;
+  } catch (e) { return; }
+  if (!clientId) return;   // 아직 클라이언트 ID 미설정 → 로그인 UI 숨김
+
+  // 저장된 토큰으로 세션 복원
+  const saved = localStorage.getItem(TOK_KEY);
+  if (saved && !isTokenExpired(saved)) {
+    idToken = saved;
+    await syncNow();
+  }
+
+  waitForGsi(() => {
+    google.accounts.id.initialize({
+      client_id: clientId,
+      callback: onGoogleCredential,
+      auto_select: true,
+      cancel_on_tap_outside: false,
+    });
+    if (!account) renderGoogleButton();
+  });
+}
+
+function waitForGsi(fn, tries = 0) {
+  if (window.google?.accounts?.id) return fn();
+  if (tries > 60) return;
+  setTimeout(() => waitForGsi(fn, tries + 1), 250);
+}
+
+function renderGoogleButton() {
+  const slot = document.getElementById('gbtn');
+  if (!slot || account) return;
+  slot.innerHTML = '';
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  google.accounts.id.renderButton(slot, {
+    type: innerWidth < 640 ? 'icon' : 'standard',
+    theme: dark ? 'filled_black' : 'outline',
+    size: 'medium',
+    shape: 'pill',
+    text: 'signin',
+  });
+}
+
+function isTokenExpired(tok) {
+  try {
+    const p = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !p.exp || p.exp * 1000 <= Date.now() + 30_000;
+  } catch (e) { return true; }
+}
+
+async function onGoogleCredential(res) {
+  idToken = res.credential;
+  localStorage.setItem(TOK_KEY, idToken);
+  await syncNow(true);
+}
+
+function showAccount(u) {
+  account = u;
+  document.getElementById('gbtn').innerHTML = '';
+  const btn = document.getElementById('acct-btn');
+  btn.hidden = false;
+  document.getElementById('acct-img').src   = u.picture || '';
+  document.getElementById('acct-name').textContent  = u.name || u.email || '';
+  document.getElementById('acct-email').textContent = u.email || '';
+  setSyncDot('ok');
+}
+
+function toggleAcctMenu() {
+  const m = document.getElementById('acct-menu');
+  m.hidden = !m.hidden;
+}
+document.addEventListener('click', e => {
+  const m = document.getElementById('acct-menu');
+  if (!m || m.hidden) return;
+  if (!e.target.closest('#acct-menu') && !e.target.closest('#acct-btn')) m.hidden = true;
+});
+
+function signOut() {
+  try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+  idToken = null;
+  account = null;
+  localStorage.removeItem(TOK_KEY);
+  document.getElementById('acct-btn').hidden = true;
+  document.getElementById('acct-menu').hidden = true;
+  document.getElementById('sync-dot').hidden = true;
+  renderGoogleButton();
+}
+
+// 서버와 양방향 동기화 (서버가 병합 후 최종본을 돌려줌)
+async function syncNow(force = false) {
+  if (!idToken) return;
+  if (isTokenExpired(idToken)) {
+    localStorage.removeItem(TOK_KEY);
+    idToken = null;
+    if (account) { account = null; document.getElementById('acct-btn').hidden = true; renderGoogleButton(); }
+    return;
+  }
+
+  setSyncDot('syncing');
+  const seeded = localStorage.getItem(SEED_KEY) === '1';
+  const push   = seeded && !force ? [] : todos;
+
+  try {
+    const res = await fetch('/api/todos', {
+      method: 'PUT',
+      headers: { 'authorization': 'Bearer ' + idToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ todos: push }),
+    });
+
+    if (res.status === 401) {
+      localStorage.removeItem(TOK_KEY);
+      idToken = null; account = null;
+      document.getElementById('acct-btn').hidden = true;
+      setSyncDot(''); document.getElementById('sync-dot').hidden = true;
+      renderGoogleButton();
+      return;
+    }
+    if (!res.ok) throw new Error('sync ' + res.status);
+
+    const data = await res.json();
+    if (data.user) showAccount(data.user);
+
+    // 서버가 병합한 최종본을 로컬에 반영
+    todos = data.todos;
+    localStorage.removeItem(SEED_KEY);
+    persistLocal();
+    render();
+    setSyncDot('ok');
+  } catch (e) {
+    setSyncDot('err');
+  }
+}
+
+function queueSync() {
+  if (!idToken) return;
+  clearTimeout(syncTimer);
+  setSyncDot('syncing');
+  syncTimer = setTimeout(() => syncNow(true), 1200);
+}
+
+// 다른 기기 변경사항 가져오기
+addEventListener('focus', () => { if (idToken) syncNow(); });
+addEventListener('online', () => { if (idToken) syncNow(true); });
+
 // ── Persistence ─────────────────────────────────────────
 function loadTodos() {
   try {
     const s = localStorage.getItem('alarm-todo-v2');
     if (s) return JSON.parse(s);
   } catch (e) {}
+  localStorage.setItem(SEED_KEY, '1');
   return defaultTodos();
 }
 
+function persistLocal() {
+  try { localStorage.setItem('alarm-todo-v2', JSON.stringify(todos)); } catch (e) {}
+}
+
 function saveTodos(list) {
-  try { localStorage.setItem('alarm-todo-v2', JSON.stringify(list)); } catch (e) {}
+  if (list) todos = list;
+  persistLocal();
+  localStorage.removeItem(SEED_KEY);
+  queueSync();
+}
+
+// 삭제된 항목(묘비)을 제외한 실제 목록
+function activeTodos() {
+  return todos.filter(t => !t.deleted);
+}
+
+function touch(t) {
+  t.updatedAt = Date.now();
+  return t;
 }
 
 function defaultTodos() {
   const d = todayStr();
+  const n = Date.now();
   return [
-    { id: uid(), title: '팀 스탠드업 준비',  memo: '아젠다 & 주간 목표 확인', alarmTime: d + 'T08:50', repeat: 'weekday', done: false, createdAt: d },
-    { id: uid(), title: '점심 약속 출발',     memo: '강남역 1번 출구',         alarmTime: d + 'T11:45', repeat: 'none',    done: false, createdAt: d },
-    { id: uid(), title: '영어 단어 복습',     memo: 'Anki 덱 15개',           alarmTime: d + 'T14:00', repeat: 'daily',   done: true,  createdAt: d },
-    { id: uid(), title: '운동 (러닝 30분)',   memo: '',                        alarmTime: d + 'T18:30', repeat: 'daily',   done: false, createdAt: d },
-    { id: uid(), title: '내일 할 일 작성',    memo: '하루 마무리 루틴',         alarmTime: d + 'T23:00', repeat: 'daily',   done: false, createdAt: d },
+    { id: uid(), title: '팀 스탠드업 준비',  memo: '아젠다 & 주간 목표 확인', alarmTime: d + 'T08:50', repeat: 'weekday', done: false, createdAt: d, updatedAt: n },
+    { id: uid(), title: '점심 약속 출발',     memo: '강남역 1번 출구',         alarmTime: d + 'T11:45', repeat: 'none',    done: false, createdAt: d, updatedAt: n },
+    { id: uid(), title: '영어 단어 복습',     memo: 'Anki 덱 15개',           alarmTime: d + 'T14:00', repeat: 'daily',   done: true,  createdAt: d, updatedAt: n },
+    { id: uid(), title: '운동 (러닝 30분)',   memo: '',                        alarmTime: d + 'T18:30', repeat: 'daily',   done: false, createdAt: d, updatedAt: n },
+    { id: uid(), title: '내일 할 일 작성',    memo: '하루 마무리 루틴',         alarmTime: d + 'T23:00', repeat: 'daily',   done: false, createdAt: d, updatedAt: n },
   ];
 }
 
@@ -381,7 +563,7 @@ try { firedAlarms = JSON.parse(localStorage.getItem('alarm-fired') || '{}'); } c
 function checkAlarms() {
   const key = new Date().toISOString().slice(0, 16);
   todos.forEach(todo => {
-    if (todo.done || !todo.alarmTime) return;
+    if (todo.done || todo.deleted || !todo.alarmTime) return;
     const tk = todo.alarmTime.slice(0, 16);
     const fk = todo.id + '_' + tk;
     if (tk === key && !firedAlarms[fk]) {
@@ -413,7 +595,8 @@ function snoozeAlarm() {
     if (todo && todo.alarmTime) {
       const newTime = new Date(new Date(todo.alarmTime).getTime() + 10 * 60 * 1000);
       todo.alarmTime = newTime.toISOString().slice(0, 16);
-      saveTodos(todos);
+      touch(todo);
+      saveTodos();
       render();
     }
   }
@@ -423,8 +606,8 @@ function snoozeAlarm() {
 function doneAlarm() {
   if (alarmTodoId) {
     const todo = todos.find(t => t.id === alarmTodoId);
-    if (todo) todo.done = true;
-    saveTodos(todos);
+    if (todo) { todo.done = true; touch(todo); }
+    saveTodos();
     render();
   }
   dismissAlarm();
@@ -452,7 +635,7 @@ function renderToday() {
   const now       = new Date();
   const dateLabel = now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
 
-  const todayTodos = todos
+  const todayTodos = activeTodos()
     .filter(t => isToday(t.alarmTime))
     .sort((a, b) => a.alarmTime.localeCompare(b.alarmTime));
 
@@ -521,10 +704,11 @@ function renderToday() {
 }
 
 function renderAll() {
-  const pending    = todos.filter(t => !t.done).sort((a, b) => (a.alarmTime || '').localeCompare(b.alarmTime || ''));
-  const done       = todos.filter(t =>  t.done).sort((a, b) => (b.alarmTime || '').localeCompare(a.alarmTime || ''));
-  const total      = todos.length;
-  const todayCount = todos.filter(t => isToday(t.alarmTime) && !t.done).length;
+  const all        = activeTodos();
+  const pending    = all.filter(t => !t.done).sort((a, b) => (a.alarmTime || '').localeCompare(b.alarmTime || ''));
+  const done       = all.filter(t =>  t.done).sort((a, b) => (b.alarmTime || '').localeCompare(a.alarmTime || ''));
+  const total      = all.length;
+  const todayCount = all.filter(t => isToday(t.alarmTime) && !t.done).length;
 
   let html = `<div class="view">
     <div class="view-header">
@@ -684,25 +868,28 @@ function toggleAndBack() {
 // ── CRUD ─────────────────────────────────────────────────
 function toggleDone(id) {
   const t = todos.find(t => t.id === id);
-  if (t) t.done = !t.done;
-  saveTodos(todos);
+  if (t) { t.done = !t.done; touch(t); }
+  saveTodos();
   render();
 }
 
+// 하드 삭제 대신 묘비 처리 — 다른 기기에도 삭제가 전파되도록
 function deleteTodo(id) {
-  todos = todos.filter(t => t.id !== id);
-  saveTodos(todos);
+  const t = todos.find(t => t.id === id);
+  if (t) { t.deleted = true; touch(t); }
+  saveTodos();
   render();
 }
 
 function clearDone() {
-  todos = todos.filter(t => !t.done);
-  saveTodos(todos);
+  todos.forEach(t => { if (t.done && !t.deleted) { t.deleted = true; touch(t); } });
+  saveTodos();
 }
 
 function resetAll() {
-  todos = defaultTodos();
-  saveTodos(todos);
+  todos.forEach(t => { if (!t.deleted) { t.deleted = true; touch(t); } });
+  todos = todos.concat(defaultTodos());
+  saveTodos();
   render();
 }
 
@@ -758,8 +945,8 @@ function saveTodo() {
   const memo  = document.getElementById('f-memo').value.trim();
   if (!title || !time) return;
 
-  todos.push({ id: uid(), title, memo, alarmTime: time, repeat: currentRep, done: false, createdAt: todayStr() });
-  saveTodos(todos);
+  todos.push({ id: uid(), title, memo, alarmTime: time, repeat: currentRep, done: false, createdAt: todayStr(), updatedAt: Date.now() });
+  saveTodos();
   closeSheet();
   if (isToday(time)) switchTab('today');
   else render();
@@ -782,3 +969,4 @@ document.addEventListener('keydown', e => {
 
 // ── Init ─────────────────────────────────────────────────
 render();
+initAuth();

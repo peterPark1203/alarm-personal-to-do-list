@@ -1,7 +1,17 @@
-# 2026-12-12 14:17:06
+# 2026-12-12 17:05:54
 name = "alarm-personal-to-do-list"
+main = "src/index.js"
 compatibility_date = "2026-12-12"
 account_id = "a33ba29287b4c61ce86bfe3f171af673"
 
 [assets]
 directory = "./public"
+binding = "ASSETS"
+
+[[kv_namespaces]]
+binding = "TODOS"
+id = "e80c9b956f134a5f9e33f933b2e1a24c"
+
+[vars]
+# Google Cloud Console에서 발급한 OAuth 2.0 웹 클라이언트 ID
+GOOGLE_CLIENT_ID = ""

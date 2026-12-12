@@ -34,6 +34,8 @@
 /* ── Reset ── */
 *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent }
 html { height:100% }
+/* display를 명시한 요소도 hidden 속성이 이기도록 */
+[hidden] { display:none !important }
 body {
   background:var(--bg); color:var(--text);
   font-family:'Noto Sans KR',system-ui,sans-serif;
@@ -87,6 +89,61 @@ body {
 }
 .voice-btn:hover { background:var(--surf3); border-color:var(--accent) }
 .voice-btn.off { display:none }
+
+/* ── 계정 / 동기화 ── */
+.gbtn-slot { display:flex; align-items:center; flex-shrink:0 }
+.gbtn-slot:empty { display:none }
+
+.sync-dot {
+  width:8px; height:8px; border-radius:50%;
+  background:var(--text3); flex-shrink:0;
+  transition:background .2s;
+}
+.sync-dot.syncing { background:var(--amber); animation:blink 1s ease-in-out infinite }
+.sync-dot.ok      { background:var(--green) }
+.sync-dot.err     { background:var(--accent) }
+@keyframes blink { 0%,100% { opacity:1 } 50% { opacity:.3 } }
+
+.acct-btn {
+  display:flex; align-items:center; gap:7px; flex-shrink:0;
+  background:var(--surf2); border:1px solid var(--border2);
+  border-radius:10px; padding:5px 11px 5px 5px; cursor:pointer;
+  color:var(--text); font-family:'Noto Sans KR',sans-serif;
+  font-size:.8125rem; font-weight:600;
+  transition:background .15s,border-color .15s; max-width:170px;
+}
+.acct-btn:hover { background:var(--surf3); border-color:var(--accent) }
+.acct-btn img {
+  width:26px; height:26px; border-radius:50%; flex-shrink:0;
+  background:var(--surf3); object-fit:cover;
+}
+.acct-btn span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+
+.acct-menu {
+  position:fixed; top:calc(var(--header-h) + 8px); right:20px; z-index:75;
+  background:var(--surf); border:1px solid var(--border2);
+  border-radius:12px; padding:6px; min-width:200px;
+  box-shadow:0 12px 36px rgba(0,0,0,.35);
+}
+.am-email {
+  font-size:.75rem; color:var(--text2);
+  padding:9px 11px 10px; border-bottom:1px solid var(--border);
+  margin-bottom:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.am-item {
+  display:block; width:100%; text-align:left;
+  background:none; border:none; border-radius:8px;
+  padding:9px 11px; cursor:pointer; color:var(--text);
+  font-family:'Noto Sans KR',sans-serif; font-size:.875rem; font-weight:500;
+  transition:background .15s;
+}
+.am-item:hover { background:var(--surf2) }
+.am-out { color:var(--accent) }
+
+@media(max-width:639px) {
+  .acct-btn span { display:none }
+  .acct-btn { padding:5px; max-width:none }
+}
 
 /* ── Content wrapper ── */
 .content-wrap {
