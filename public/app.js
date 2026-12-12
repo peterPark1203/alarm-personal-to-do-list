@@ -563,5 +563,14 @@ function saveTodo() {
   else render();
 }
 
+// ── Keyboard ─────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('im-panel').classList.contains('open'))      closeInstallModal();
+  else if (document.getElementById('add-sheet').classList.contains('open')) closeSheet();
+  else if (document.getElementById('detail-overlay').classList.contains('open')) closeDetail();
+  else if (document.getElementById('alarm-banner').classList.contains('ring')) dismissAlarm();
+});
+
 // ── Init ─────────────────────────────────────────────────
 render();

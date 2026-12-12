@@ -347,10 +347,10 @@ textarea.form-input { resize:none; min-height:68px }
 
 /* ── Alarm banner ── */
 .alarm-banner {
-  position:fixed; top:0; left:0; right:0; z-index:70;
+  position:fixed; top:var(--header-h); left:0; right:0; z-index:49;
   background:var(--surf); border-bottom:1px solid var(--border2);
-  padding:calc(var(--header-h) + 12px) 20px 20px;
-  transform:translateY(-110%);
+  padding:18px 20px 20px;
+  transform:translateY(-200%);
   transition:transform .4s cubic-bezier(.32,.72,0,1);
   box-shadow:0 8px 32px rgba(0,0,0,.4);
 }
@@ -499,6 +499,16 @@ textarea.form-input { resize:none; min-height:68px }
     transform:translateX(-50%) translateY(110%);
   }
   .im-panel.open { transform:translateX(-50%) translateY(0) }
+
+  /* 알람 배너: 콘텐츠 폭에 맞춘 카드 */
+  .alarm-banner {
+    left:50%; right:auto; transform:translateX(-50%) translateY(-200%);
+    width:min(720px,100%);
+    top:calc(var(--header-h) + 16px);
+    border:1px solid var(--border2); border-radius:16px;
+    box-shadow:0 12px 40px rgba(0,0,0,.35);
+  }
+  .alarm-banner.ring { transform:translateX(-50%) translateY(0) }
 
   /* 디테일: 오른쪽 사이드 패널 */
   .detail-overlay {
