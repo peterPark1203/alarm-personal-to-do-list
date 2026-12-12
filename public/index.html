@@ -23,6 +23,7 @@
     <button class="ah-tab" id="tab-all" onclick="switchTab('all')" role="tab">📋 전체</button>
     <button class="ah-tab" id="tab-settings" onclick="switchTab('settings')" role="tab">⚙️ 설정</button>
   </nav>
+  <button class="voice-btn" id="voice-quick-btn" onclick="openSheetWithVoice()" aria-label="음성으로 추가" title="음성으로 할 일 추가">🎤</button>
   <button class="install-btn" id="install-btn" onclick="showInstallModal()" aria-label="앱 설치">
     <span class="ib-text">앱 설치</span><span class="ib-icon">↓</span>
   </button>
@@ -50,7 +51,17 @@
   <div class="sh-title">새 할 일 추가</div>
   <div class="form-group">
     <label class="form-label" for="f-title">제목 *</label>
-    <input class="form-input" id="f-title" type="text" placeholder="무엇을 할까요?" maxlength="80" oninput="checkSaveBtn()">
+    <div class="input-mic">
+      <input class="form-input" id="f-title" type="text" placeholder="무엇을 할까요?" maxlength="80" oninput="checkSaveBtn()">
+      <button class="mic-btn" id="mic-btn" onclick="toggleVoice()" aria-label="음성 입력">🎤</button>
+    </div>
+    <div class="voice-box" id="voice-box" hidden>
+      <div class="vb-head">
+        <span class="vb-wave"><i></i><i></i><i></i><i></i></span>
+        <span class="vb-label" id="vb-label">듣고 있어요…</span>
+      </div>
+      <div class="vb-text" id="vb-text">예) 내일 오후 3시에 팀 회의</div>
+    </div>
   </div>
   <div class="form-group">
     <label class="form-label" for="f-time">알람 시간 *</label>

@@ -79,6 +79,15 @@ body {
 .ib-icon { font-size:1rem; color:var(--accent) }
 @media(display-mode:standalone) { .install-btn { display:none } }
 
+.voice-btn {
+  background:var(--surf2); border:1px solid var(--border2);
+  border-radius:10px; width:36px; height:36px; cursor:pointer;
+  font-size:1rem; display:flex; align-items:center; justify-content:center;
+  transition:background .15s,border-color .15s; flex-shrink:0; margin-left:auto;
+}
+.voice-btn:hover { background:var(--surf3); border-color:var(--accent) }
+.voice-btn.off { display:none }
+
 /* ── Content wrapper ── */
 .content-wrap {
   max-width:var(--content-w); margin:0 auto;
@@ -284,6 +293,66 @@ body {
 .form-input:focus { border-color:var(--accent) }
 .form-input::placeholder { color:var(--text3) }
 textarea.form-input { resize:none; min-height:68px }
+
+/* 음성 입력 */
+.input-mic { display:flex; gap:8px; align-items:stretch }
+.input-mic .form-input { flex:1; min-width:0 }
+.mic-btn {
+  flex:0 0 44px; background:var(--surf2);
+  border:1px solid var(--border); border-radius:10px;
+  cursor:pointer; font-size:1.1rem; color:var(--text);
+  display:flex; align-items:center; justify-content:center;
+  transition:background .15s,border-color .15s;
+}
+.mic-btn:hover { background:var(--surf3); border-color:var(--accent) }
+.mic-btn.rec {
+  background:var(--accent); border-color:var(--accent);
+  animation:micpulse 1.2s ease-in-out infinite;
+}
+@keyframes micpulse {
+  0%,100% { box-shadow:0 0 0 0 var(--accent-dim) }
+  50%     { box-shadow:0 0 0 8px transparent }
+}
+.mic-btn.off { display:none }
+
+.voice-box {
+  margin-top:10px; background:var(--surf2);
+  border:1px solid var(--border); border-radius:10px;
+  padding:11px 13px;
+}
+.vb-head { display:flex; align-items:center; gap:9px; margin-bottom:7px }
+.vb-label {
+  font-size:.6875rem; font-weight:700; letter-spacing:.05em;
+  text-transform:uppercase; color:var(--accent); font-family:'Syne',sans-serif;
+}
+.vb-wave { display:inline-flex; align-items:flex-end; gap:2px; height:14px }
+.vb-wave i {
+  width:3px; border-radius:2px; background:var(--accent);
+  animation:wave .9s ease-in-out infinite;
+}
+.vb-wave i:nth-child(1) { height:6px;  animation-delay:0s }
+.vb-wave i:nth-child(2) { height:12px; animation-delay:.15s }
+.vb-wave i:nth-child(3) { height:9px;  animation-delay:.3s }
+.vb-wave i:nth-child(4) { height:14px; animation-delay:.45s }
+@keyframes wave { 0%,100% { transform:scaleY(.4) } 50% { transform:scaleY(1) } }
+.voice-box.done .vb-wave { display:none }
+.voice-box.done .vb-label { color:var(--green) }
+.voice-box.err  .vb-wave { display:none }
+.voice-box.err  .vb-label { color:var(--amber) }
+.vb-text { font-size:.875rem; color:var(--text); line-height:1.5; word-break:break-word }
+.vb-text.hint { color:var(--text3) }
+.vb-parsed {
+  margin-top:8px; padding-top:8px; border-top:1px solid var(--border);
+  font-size:.75rem; color:var(--text2); display:flex; flex-wrap:wrap; gap:5px;
+}
+.vb-parsed span {
+  background:var(--surf3); border-radius:5px; padding:3px 7px;
+  font-size:.6875rem; font-weight:600;
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .vb-wave i, .mic-btn.rec { animation:none }
+}
 .rep-chips { display:flex; gap:7px; flex-wrap:wrap }
 .rep-chip {
   background:var(--surf2); border:1.5px solid var(--border);

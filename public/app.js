@@ -96,6 +96,195 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// ── 음성 입력 ─────────────────────────────────────────────
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null;
+let listening = false;
+
+function voiceSupported() { return !!SpeechRec; }
+
+function toggleVoice() {
+  if (listening) { stopVoice(); return; }
+  startVoice();
+}
+
+function startVoice() {
+  if (!voiceSupported()) {
+    showVoiceBox('err', '지원하지 않음', '이 브라우저는 음성 입력을 지원하지 않아요. Chrome이나 Safari를 사용해주세요.');
+    return;
+  }
+
+  recog = new SpeechRec();
+  recog.lang = 'ko-KR';
+  recog.continuous = false;
+  recog.interimResults = true;
+  recog.maxAlternatives = 1;
+
+  recog.onstart = () => {
+    listening = true;
+    document.getElementById('mic-btn').classList.add('rec');
+    showVoiceBox('', '듣고 있어요…', '말씀해주세요');
+  };
+
+  recog.onresult = e => {
+    let txt = '';
+    for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript;
+    txt = txt.trim();
+    if (!txt) return;
+
+    const final = e.results[e.results.length - 1].isFinal;
+    if (final) applyVoiceText(txt);
+    else       showVoiceBox('', '듣고 있어요…', txt);
+  };
+
+  recog.onerror = ev => {
+    listening = false;
+    document.getElementById('mic-btn').classList.remove('rec');
+    const msg = {
+      'not-allowed':      '마이크 권한이 필요해요. 브라우저 주소창의 자물쇠 아이콘에서 허용해주세요.',
+      'service-not-allowed': '마이크 권한이 차단되어 있어요.',
+      'no-speech':        '소리가 들리지 않았어요. 다시 시도해주세요.',
+      'audio-capture':    '마이크를 찾을 수 없어요.',
+      'network':          '네트워크 오류로 음성 인식에 실패했어요.',
+    }[ev.error] || '음성 인식에 실패했어요. 다시 시도해주세요.';
+    showVoiceBox('err', '인식 실패', msg);
+  };
+
+  recog.onend = () => {
+    listening = false;
+    document.getElementById('mic-btn').classList.remove('rec');
+  };
+
+  try { recog.start(); }
+  catch (e) { showVoiceBox('err', '시작 실패', '잠시 후 다시 시도해주세요.'); }
+}
+
+function stopVoice() {
+  if (recog) { try { recog.stop(); } catch (e) {} }
+  listening = false;
+  document.getElementById('mic-btn').classList.remove('rec');
+}
+
+function showVoiceBox(state, label, text, parsedHtml) {
+  const box = document.getElementById('voice-box');
+  box.hidden = false;
+  box.className = 'voice-box' + (state ? ' ' + state : '');
+  document.getElementById('vb-label').textContent = label;
+  const t = document.getElementById('vb-text');
+  t.textContent = text;
+  t.className = 'vb-text';
+
+  let p = box.querySelector('.vb-parsed');
+  if (parsedHtml) {
+    if (!p) { p = document.createElement('div'); p.className = 'vb-parsed'; box.appendChild(p); }
+    p.innerHTML = parsedHtml;
+  } else if (p) p.remove();
+}
+
+// 음성 텍스트 → 제목 / 알람시간 / 반복 자동 채우기
+function applyVoiceText(raw) {
+  const rep   = parseRepeat(raw);
+  const when  = parseKoreanDateTime(raw);
+  const title = stripTimeWords(raw) || raw;
+
+  document.getElementById('f-title').value = title;
+  document.getElementById('f-time').value  = toLocalInput(when.date);
+
+  currentRep = rep;
+  document.querySelectorAll('.rep-chip').forEach(c => c.classList.toggle('sel', c.dataset.rep === rep));
+  checkSaveBtn();
+
+  const chips =
+    `<span>⏰ ${fmtDateTime(toLocalInput(when.date))}</span>` +
+    (rep !== 'none' ? `<span>${REPEAT_ICON[rep]} ${REPEAT[rep]}</span>` : '') +
+    (when.explicit ? '' : '<span>시간 미지정 → 1시간 뒤</span>');
+
+  showVoiceBox('done', '인식 완료', `“${raw}”`, chips);
+}
+
+function toLocalInput(d) {
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function parseRepeat(t) {
+  if (/매일|날마다|하루에\s*한\s*번/.test(t)) return 'daily';
+  if (/평일|주중/.test(t))                    return 'weekday';
+  if (/매주|주마다/.test(t))                  return 'weekly';
+  if (/매월|매달|달마다/.test(t))             return 'monthly';
+  return 'none';
+}
+
+const KO_NUM = { 한:1, 두:2, 세:3, 네:4, 다섯:5, 여섯:6, 일곱:7, 여덟:8, 아홉:9, 열:10, 열한:11, 열두:12 };
+
+function parseKoreanDateTime(text) {
+  const now = new Date();
+  let d = new Date(now);
+  let explicit = false;
+
+  // 상대 시간: "30분 후", "2시간 뒤"
+  let m = text.match(/(\d+)\s*분\s*(뒤|후|있다가)/);
+  if (m) return { date: new Date(now.getTime() + +m[1] * 60000), explicit: true };
+  m = text.match(/(\d+)\s*시간\s*(뒤|후|있다가)/);
+  if (m) return { date: new Date(now.getTime() + +m[1] * 3600000), explicit: true };
+
+  // 날짜
+  if (/모레|내일모레/.test(text))      d.setDate(d.getDate() + 2);
+  else if (/내일|낼/.test(text))        d.setDate(d.getDate() + 1);
+
+  // 시각: "오후 3시 30분", "저녁 일곱시", "아침 8시 반"
+  const koNumPat = Object.keys(KO_NUM).join('|');
+  m = text.match(new RegExp(
+    `(오전|오후|아침|점심|저녁|밤|새벽)?\\s*(\\d{1,2}|${koNumPat})\\s*시(?!간)\\s*(?:(\\d{1,2})\\s*분)?\\s*(반)?`
+  ));
+
+  if (m) {
+    const period = m[1] || '';
+    let h = KO_NUM[m[2]] !== undefined ? KO_NUM[m[2]] : +m[2];
+    let min = m[3] ? +m[3] : (m[4] ? 30 : 0);
+
+    if (/오후|저녁|밤/.test(period) && h < 12) h += 12;
+    else if (/점심/.test(period) && h < 12 && h !== 12) h += 12;
+    else if (/새벽|아침|오전/.test(period) && h === 12) h = 0;
+    else if (!period) {
+      // 기간 미지정 + 오늘 + 이미 지난 오전 시각이면 오후로 해석
+      const cand = new Date(d); cand.setHours(h, min, 0, 0);
+      if (h < 12 && cand < now) h += 12;
+    }
+    if (h > 23) h = 23;
+
+    d.setHours(h, min, 0, 0);
+    // 오늘인데 이미 지났으면 내일로
+    if (d < now && !/내일|모레|낼/.test(text)) d.setDate(d.getDate() + 1);
+    explicit = true;
+  } else {
+    // 시각 미지정 → 1시간 뒤 정각
+    d = new Date(now.getTime() + 3600000);
+    d.setMinutes(0, 0, 0);
+  }
+
+  return { date: d, explicit };
+}
+
+function stripTimeWords(text) {
+  const koNumPat = Object.keys(KO_NUM).join('|');
+  return text
+    // 상대 시간을 먼저 제거 ("2시간 뒤"의 "2시"가 먼저 잘리지 않도록)
+    .replace(/\d+\s*(분|시간)\s*(뒤|후|있다가)/g, ' ')
+    .replace(new RegExp(`(오전|오후|아침|점심|저녁|밤|새벽)?\\s*(\\d{1,2}|${koNumPat})\\s*시(?!간)\\s*(\\d{1,2}\\s*분)?\\s*(반)?`, 'g'), ' ')
+    .replace(/(오늘|내일모레|내일|낼|모레)/g, ' ')
+    .replace(/(매일|날마다|평일|주중|매주|주마다|매월|매달|달마다)/g, ' ')
+    .replace(/\s*(에|에다가|까지|마다)\s+/g, ' ')
+    .replace(/^\s*(에|를|을|,)\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// 음성 버튼으로 시트 열기
+function openSheetWithVoice() {
+  openSheet();
+  setTimeout(startVoice, 420);
+}
+
 // ── Persistence ─────────────────────────────────────────
 function loadTodos() {
   try {
@@ -535,12 +724,18 @@ function openSheet() {
   document.querySelectorAll('.rep-chip').forEach(c => c.classList.toggle('sel', c.dataset.rep === 'none'));
   checkSaveBtn();
 
+  const vb = document.getElementById('voice-box');
+  vb.hidden = true;
+  vb.className = 'voice-box';
+  vb.querySelector('.vb-parsed')?.remove();
+
   document.getElementById('overlay').classList.add('open');
   document.getElementById('add-sheet').classList.add('open');
   setTimeout(() => document.getElementById('f-title').focus(), 350);
 }
 
 function closeSheet() {
+  stopVoice();
   document.getElementById('overlay').classList.remove('open');
   document.getElementById('add-sheet').classList.remove('open');
   if (detailId) closeDetail();
@@ -568,6 +763,12 @@ function saveTodo() {
   closeSheet();
   if (isToday(time)) switchTab('today');
   else render();
+}
+
+// 미지원 브라우저에서는 음성 버튼 숨김
+if (!voiceSupported()) {
+  document.getElementById('mic-btn').classList.add('off');
+  document.getElementById('voice-quick-btn').classList.add('off');
 }
 
 // ── Keyboard ─────────────────────────────────────────────
