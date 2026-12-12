@@ -974,6 +974,12 @@ function testAlarm() {
 }
 
 // ── Add / Edit sheet ─────────────────────────────────────
+function defaultAlarmTime() {
+  const now = new Date();
+  now.setHours(now.getHours() + 1, 0, 0, 0);
+  return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 // id를 넘기면 수정 모드, 없으면 새로 추가
 function openSheet(id) {
   const edit = id ? todos.find(t => t.id === id && !t.deleted) : null;
@@ -981,13 +987,12 @@ function openSheet(id) {
 
   if (edit) {
     document.getElementById('f-title').value = edit.title || '';
-    document.getElementById('f-time').value  = edit.alarmTime || '';
+    // 알람 시간이 없으면 기본값을 넣는다 — 비워두면 저장 버튼이 막혀 수정 자체가 불가능해진다
+    document.getElementById('f-time').value  = edit.alarmTime || defaultAlarmTime();
     document.getElementById('f-memo').value  = edit.memo || '';
     currentRep = edit.repeat || 'none';
   } else {
-    const now = new Date();
-    now.setHours(now.getHours() + 1, 0, 0, 0);
-    document.getElementById('f-time').value  = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    document.getElementById('f-time').value  = defaultAlarmTime();
     document.getElementById('f-title').value = '';
     document.getElementById('f-memo').value  = '';
     currentRep = 'none';
@@ -1025,6 +1030,24 @@ function checkSaveBtn() {
   const title = document.getElementById('f-title').value.trim();
   const time  = document.getElementById('f-time').value;
   document.getElementById('save-btn').disabled = !(title && time);
+
+  // 왜 저장이 안 되는지 알려준다
+  const hint = document.getElementById('save-hint');
+  let msg = '';
+  if (!title && !time) msg = '제목과 알람 시간을 입력해주세요';
+  else if (!title)     msg = '제목을 입력해주세요';
+  else if (!time)      msg = '알람 시간을 선택해주세요';
+  hint.textContent = msg;
+  hint.hidden = !msg;
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 function saveTodo() {
@@ -1033,7 +1056,8 @@ function saveTodo() {
   const memo  = document.getElementById('f-memo').value.trim();
   if (!title || !time) return;
 
-  if (editingId) {
+  const wasEditing = !!editingId;
+  if (wasEditing) {
     const t = todos.find(x => x.id === editingId);
     if (t) {
       // 알람 시간을 바꿨으면 그 시각에 다시 울려야 하므로 발송 기록을 지운다
@@ -1049,6 +1073,7 @@ function saveTodo() {
   closeSheet();
   if (isToday(time)) switchTab('today');
   else render();
+  toast(wasEditing ? '수정했어요' : '추가했어요');
 }
 
 // 미지원 브라우저에서는 음성 버튼 숨김

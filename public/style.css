@@ -432,6 +432,26 @@ textarea.form-input { resize:none; min-height:68px }
 .save-btn:disabled { opacity:.35; cursor:not-allowed }
 .save-btn:not(:disabled):active { opacity:.85 }
 
+/* 저장이 막힌 이유를 알려준다 — 조용히 비활성화되면 눌러도 반응 없는 걸로 보인다 */
+.save-hint {
+  margin-top:8px; text-align:center;
+  font-size:.8125rem; color:var(--amber);
+}
+
+/* 저장 완료 피드백 */
+.toast {
+  position:fixed; left:50%; bottom:92px; z-index:90;
+  transform:translateX(-50%) translateY(12px);
+  background:var(--surf); color:var(--text);
+  border:1px solid var(--border2); border-radius:12px;
+  padding:11px 18px; font-size:.875rem; font-weight:600;
+  box-shadow:0 10px 32px rgba(0,0,0,.35);
+  opacity:0; pointer-events:none;
+  transition:opacity .2s, transform .2s;
+}
+.toast.show { opacity:1; transform:translateX(-50%) translateY(0) }
+@media(min-width:640px) { .toast { bottom:40px } }
+
 /* ── Detail overlay ── */
 .detail-overlay {
   position:fixed; inset:0; background:var(--bg);

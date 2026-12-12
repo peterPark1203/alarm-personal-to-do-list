@@ -108,7 +108,10 @@
     <textarea class="form-input" id="f-memo" placeholder="추가 내용 (선택)" rows="2" maxlength="200"></textarea>
   </div>
   <button class="save-btn" id="save-btn" onclick="saveTodo()" disabled>저장하기</button>
+  <div class="save-hint" id="save-hint" hidden></div>
 </div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <div class="detail-overlay" id="detail-overlay">
   <div class="detail-header">
