@@ -13,5 +13,5 @@ binding = "TODOS"
 id = "e80c9b956f134a5f9e33f933b2e1a24c"
 
 [vars]
-# Google Cloud Console에서 발급한 OAuth 2.0 웹 클라이언트 ID
-GOOGLE_CLIENT_ID = ""
+# Google Cloud Console에서 발급한 OAuth 2.0 웹 클라이언트 ID (공개 값)
+GOOGLE_CLIENT_ID = "527455954326-phj41alrg0k0i7gfarni1gitac2fm4fv.apps.googleusercontent.com"
