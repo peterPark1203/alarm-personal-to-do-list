@@ -464,10 +464,14 @@ function openDetail(id) {
     </button>`;
 
   document.getElementById('detail-overlay').classList.add('open');
+  if (window.innerWidth >= 640) {
+    document.getElementById('overlay').classList.add('open');
+  }
 }
 
 function closeDetail() {
   document.getElementById('detail-overlay').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open');
   detailId = null;
 }
 
@@ -532,6 +536,7 @@ function openSheet() {
 function closeSheet() {
   document.getElementById('overlay').classList.remove('open');
   document.getElementById('add-sheet').classList.remove('open');
+  if (detailId) closeDetail();
 }
 
 function selectRep(el) {

@@ -482,6 +482,8 @@ textarea.form-input { resize:none; min-height:68px }
   .ah-logo { font-size:1.2rem }
   .vt { font-size:2rem }
   .view-header { padding:32px 20px 20px }
+
+  /* 추가 시트: 중앙 모달 */
   .sheet {
     left:50%; right:auto;
     width:min(520px,100%); border-radius:24px; bottom:40px;
@@ -489,12 +491,25 @@ textarea.form-input { resize:none; min-height:68px }
     transform:translateX(-50%) translateY(110%);
   }
   .sheet.open { transform:translateX(-50%) translateY(0) }
+
+  /* 설치 모달: 중앙 하단 시트 */
   .im-panel {
     left:50%; right:auto; bottom:0;
     width:min(520px,100%); border-radius:24px 24px 0 0;
     transform:translateX(-50%) translateY(110%);
   }
   .im-panel.open { transform:translateX(-50%) translateY(0) }
+
+  /* 디테일: 오른쪽 사이드 패널 */
+  .detail-overlay {
+    left:auto; right:0;
+    width:min(500px,100%);
+    border-left:1px solid var(--border2);
+    padding-top:var(--header-h);
+    transform:translateX(100%);
+  }
+  .detail-overlay.open { transform:translateX(0) }
+  .detail-header { padding-top:20px }
 }
 
 /* Small phone gutter */
