@@ -87,6 +87,13 @@ if (isStandalone()) {
 // ── Service worker registration ───────────────────────────
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // 새 워커가 제어권을 잡으면 1회 새로고침해 최신 CSS/JS 적용
+  let swReloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloaded) return;
+    swReloaded = true;
+    location.reload();
+  });
 }
 
 // ── Persistence ─────────────────────────────────────────
