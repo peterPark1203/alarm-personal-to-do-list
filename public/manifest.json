@@ -1,0 +1,13 @@
+{
+  "name": "알람 투두",
+  "short_name": "알람 투두",
+  "description": "알람이 울리는 개인 할 일 관리 앱",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090F",
+  "theme_color": "#FF4040",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

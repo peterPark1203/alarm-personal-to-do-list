@@ -1,86 +1,164 @@
-<!-- 2026-12-12 13:58:36 -->
+<!-- 2026-12-12 15:13:50 -->
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#FF4040">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="알람 투두">
 <title>알람 투두</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Noto+Sans+KR:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<div class="phone" id="phone">
-  <div class="status-bar">
-    <span class="s-time" id="status-clock">00:00</span>
-    <div class="s-icons"><span>●●●</span><span>WiFi</span><span>🔋</span></div>
-  </div>
-
-  <div class="screen" id="screen"></div>
-
-  <nav class="bnav">
-    <button class="bnav-btn active" id="tab-today" onclick="switchTab('today')">
-      <span class="ni">☀️</span><span class="nl">오늘</span>
-    </button>
-    <button class="bnav-btn" id="tab-all" onclick="switchTab('all')">
-      <span class="ni">📋</span><span class="nl">전체</span>
-    </button>
-    <button class="bnav-add" onclick="openSheet()" aria-label="추가">＋</button>
-    <button class="bnav-btn" id="tab-settings" onclick="switchTab('settings')">
-      <span class="ni">⚙️</span><span class="nl">설정</span>
-    </button>
+<header class="app-header">
+  <div class="ah-logo">⏰ <span>알람 투두</span></div>
+  <nav class="ah-tabs" role="tablist">
+    <button class="ah-tab active" id="tab-today" onclick="switchTab('today')" role="tab">☀️ 오늘</button>
+    <button class="ah-tab" id="tab-all" onclick="switchTab('all')" role="tab">📋 전체</button>
+    <button class="ah-tab" id="tab-settings" onclick="switchTab('settings')" role="tab">⚙️ 설정</button>
   </nav>
+  <button class="install-btn" id="install-btn" onclick="showInstallModal()" aria-label="앱 설치">
+    <span class="ib-text">앱 설치</span><span class="ib-icon">↓</span>
+  </button>
+</header>
 
-  <div class="overlay" id="overlay" onclick="closeSheet()"></div>
+<main class="content-wrap" id="screen"></main>
 
-  <div class="bottom-sheet sheet" id="add-sheet">
-    <div class="sh-handle"></div>
-    <div class="sh-title">새 할 일 추가</div>
-    <div class="form-group">
-      <label class="form-label" for="f-title">제목 *</label>
-      <input class="form-input" id="f-title" type="text" placeholder="무엇을 할까요?" maxlength="80" oninput="checkSaveBtn()">
+<nav class="bnav" role="navigation">
+  <button class="bnav-btn active" id="btab-today" onclick="switchTab('today')">
+    <span class="ni">☀️</span><span class="nl">오늘</span>
+  </button>
+  <button class="bnav-btn" id="btab-all" onclick="switchTab('all')">
+    <span class="ni">📋</span><span class="nl">전체</span>
+  </button>
+  <button class="bnav-add" onclick="openSheet()" aria-label="추가">＋</button>
+  <button class="bnav-btn" id="btab-settings" onclick="switchTab('settings')">
+    <span class="ni">⚙️</span><span class="nl">설정</span>
+  </button>
+</nav>
+
+<div class="overlay" id="overlay" onclick="closeSheet()"></div>
+
+<div class="bottom-sheet sheet" id="add-sheet">
+  <div class="sh-handle"></div>
+  <div class="sh-title">새 할 일 추가</div>
+  <div class="form-group">
+    <label class="form-label" for="f-title">제목 *</label>
+    <input class="form-input" id="f-title" type="text" placeholder="무엇을 할까요?" maxlength="80" oninput="checkSaveBtn()">
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="f-time">알람 시간 *</label>
+    <input class="form-input" id="f-time" type="datetime-local" oninput="checkSaveBtn()">
+  </div>
+  <div class="form-group">
+    <label class="form-label">반복</label>
+    <div class="rep-chips" id="rep-chips">
+      <button class="rep-chip sel" data-rep="none" onclick="selectRep(this)">반복 없음</button>
+      <button class="rep-chip" data-rep="daily" onclick="selectRep(this)">매일</button>
+      <button class="rep-chip" data-rep="weekly" onclick="selectRep(this)">매주</button>
+      <button class="rep-chip" data-rep="weekday" onclick="selectRep(this)">평일</button>
+      <button class="rep-chip" data-rep="monthly" onclick="selectRep(this)">매월</button>
     </div>
-    <div class="form-group">
-      <label class="form-label" for="f-time">알람 시간 *</label>
-      <input class="form-input" id="f-time" type="datetime-local" oninput="checkSaveBtn()">
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="f-memo">메모</label>
+    <textarea class="form-input" id="f-memo" placeholder="추가 내용 (선택)" rows="2" maxlength="200"></textarea>
+  </div>
+  <button class="save-btn" id="save-btn" onclick="saveTodo()" disabled>저장하기</button>
+</div>
+
+<div class="detail-overlay" id="detail-overlay">
+  <div class="detail-header">
+    <button class="back-btn" onclick="closeDetail()">← 뒤로</button>
+  </div>
+  <div class="detail-body" id="detail-body"></div>
+  <div class="detail-actions" id="detail-actions"></div>
+</div>
+
+<div class="alarm-banner" id="alarm-banner">
+  <div class="ab-top">
+    <div class="ab-pulse">🔔</div>
+    <div>
+      <div class="ab-label">알람</div>
+      <div class="ab-title" id="ab-title">—</div>
     </div>
-    <div class="form-group">
-      <label class="form-label">반복</label>
-      <div class="rep-chips" id="rep-chips">
-        <button class="rep-chip sel" data-rep="none" onclick="selectRep(this)">반복 없음</button>
-        <button class="rep-chip" data-rep="daily" onclick="selectRep(this)">매일</button>
-        <button class="rep-chip" data-rep="weekly" onclick="selectRep(this)">매주</button>
-        <button class="rep-chip" data-rep="weekday" onclick="selectRep(this)">평일</button>
-        <button class="rep-chip" data-rep="monthly" onclick="selectRep(this)">매월</button>
+  </div>
+  <div class="ab-actions">
+    <button class="ab-btn ab-snooze" onclick="snoozeAlarm()">10분 후 다시</button>
+    <button class="ab-btn ab-done" onclick="doneAlarm()">완료 처리</button>
+  </div>
+</div>
+
+<!-- Install modal -->
+<div class="im-overlay" id="im-overlay" onclick="closeInstallModal()"></div>
+<div class="im-panel" id="im-panel" role="dialog" aria-modal="true" aria-label="앱 설치">
+  <div class="im-header">
+    <div class="im-title">📲 앱으로 설치하기</div>
+    <button class="im-close" onclick="closeInstallModal()" aria-label="닫기">✕</button>
+  </div>
+  <div class="im-tabs">
+    <button class="im-tab active" id="itab-ios" onclick="showInstallTab('ios')">🍎 iOS</button>
+    <button class="im-tab" id="itab-android" onclick="showInstallTab('android')">🤖 Android</button>
+  </div>
+  <div id="im-ios" class="im-content">
+    <p class="im-note">Safari 브라우저에서만 홈 화면 추가가 가능합니다.</p>
+    <div class="im-steps">
+      <div class="im-step">
+        <div class="im-step-num">1</div>
+        <div class="im-step-body">
+          <div class="im-step-title">Safari로 접속</div>
+          <div class="im-step-desc">현재 페이지를 Safari 브라우저로 열어주세요.</div>
+        </div>
+      </div>
+      <div class="im-step">
+        <div class="im-step-num">2</div>
+        <div class="im-step-body">
+          <div class="im-step-title">공유 버튼 탭</div>
+          <div class="im-step-desc">하단 가운데의 <strong>□↑ 공유</strong> 버튼을 탭하세요.</div>
+        </div>
+      </div>
+      <div class="im-step">
+        <div class="im-step-num">3</div>
+        <div class="im-step-body">
+          <div class="im-step-title">홈 화면에 추가</div>
+          <div class="im-step-desc">목록에서 <strong>홈 화면에 추가</strong>를 선택하세요.</div>
+        </div>
+      </div>
+      <div class="im-step">
+        <div class="im-step-num">4</div>
+        <div class="im-step-body">
+          <div class="im-step-title">추가 완료</div>
+          <div class="im-step-desc">오른쪽 위 <strong>추가</strong> 버튼을 탭하면 설치됩니다.</div>
+        </div>
       </div>
     </div>
-    <div class="form-group">
-      <label class="form-label" for="f-memo">메모</label>
-      <textarea class="form-input" id="f-memo" placeholder="추가 내용 (선택)" rows="2" maxlength="200"></textarea>
-    </div>
-    <button class="save-btn" id="save-btn" onclick="saveTodo()" disabled>저장하기</button>
   </div>
-
-  <div class="detail-overlay" id="detail-overlay">
-    <div class="detail-header">
-      <button class="back-btn" onclick="closeDetail()">← 뒤로</button>
-    </div>
-    <div class="detail-body" id="detail-body"></div>
-    <div class="detail-actions" id="detail-actions"></div>
-  </div>
-
-  <div class="alarm-banner" id="alarm-banner">
-    <div class="ab-top">
-      <div class="ab-pulse">🔔</div>
-      <div>
-        <div class="ab-label">알람</div>
-        <div class="ab-title" id="ab-title">—</div>
+  <div id="im-android" class="im-content" hidden>
+    <p class="im-note">Chrome 브라우저를 사용 중이라면 바로 설치할 수 있습니다.</p>
+    <div class="im-steps">
+      <div class="im-step">
+        <div class="im-step-num">1</div>
+        <div class="im-step-body">
+          <div class="im-step-title">Chrome으로 접속</div>
+          <div class="im-step-desc">Chrome 브라우저에서 이 페이지를 열어주세요.</div>
+        </div>
+      </div>
+      <div class="im-step">
+        <div class="im-step-num">2</div>
+        <div class="im-step-body">
+          <div class="im-step-title">설치 프롬프트</div>
+          <div class="im-step-desc">아래 <strong>설치하기</strong> 버튼을 탭하거나, Chrome 주소창 우측 ⋮ 메뉴 → <strong>앱 설치</strong>를 선택하세요.</div>
+        </div>
       </div>
     </div>
-    <div class="ab-actions">
-      <button class="ab-btn ab-snooze" onclick="snoozeAlarm()">10분 후 다시</button>
-      <button class="ab-btn ab-done" onclick="doneAlarm()">완료 처리</button>
-    </div>
+    <button class="im-install-btn" id="im-install-btn" onclick="triggerAndroidInstall()">설치하기</button>
+    <p class="im-install-note" id="im-install-note" hidden>브라우저의 설치 프롬프트가 준비되지 않았습니다. Chrome ⋮ 메뉴 → <strong>앱 설치</strong>를 이용해주세요.</p>
   </div>
 </div>
 

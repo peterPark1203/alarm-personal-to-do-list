@@ -1,4 +1,4 @@
-// 2026-12-12 14:01:35
+// 2026-12-12 15:16:23
 
 // ── Constants ───────────────────────────────────────────
 const REPEAT      = { none:'반복 없음', daily:'매일', weekly:'매주', weekday:'평일', monthly:'매월' };
@@ -10,6 +10,84 @@ let currentRep  = 'none';
 let alarmTodoId = null;
 let detailId    = null;
 let todos       = loadTodos();
+
+// ── PWA install ──────────────────────────────────────────
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('install-btn').style.display = '';
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  document.getElementById('install-btn').style.display = 'none';
+  closeInstallModal();
+});
+
+function isStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+    navigator.standalone === true;
+}
+
+function isIOS() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+}
+
+function showInstallModal() {
+  const overlay = document.getElementById('im-overlay');
+  const panel   = document.getElementById('im-panel');
+  overlay.classList.add('open');
+  panel.classList.add('open');
+  showInstallTab(isIOS() ? 'ios' : 'android');
+}
+
+function closeInstallModal() {
+  document.getElementById('im-overlay').classList.remove('open');
+  document.getElementById('im-panel').classList.remove('open');
+}
+
+function showInstallTab(tab) {
+  document.getElementById('itab-ios').classList.toggle('active', tab === 'ios');
+  document.getElementById('itab-android').classList.toggle('active', tab === 'android');
+  document.getElementById('im-ios').hidden    = tab !== 'ios';
+  document.getElementById('im-android').hidden = tab !== 'android';
+
+  if (tab === 'android') {
+    const btn  = document.getElementById('im-install-btn');
+    const note = document.getElementById('im-install-note');
+    if (deferredInstallPrompt) {
+      btn.disabled = false;
+      note.hidden  = true;
+    } else {
+      btn.disabled = true;
+      note.hidden  = false;
+    }
+  }
+}
+
+function triggerAndroidInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  deferredInstallPrompt.userChoice.then(() => {
+    deferredInstallPrompt = null;
+    closeInstallModal();
+  });
+}
+
+// Hide install button if already running as PWA
+if (isStandalone()) {
+  document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('install-btn');
+    if (btn) btn.style.display = 'none';
+  });
+}
+
+// ── Service worker registration ───────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 
 // ── Persistence ─────────────────────────────────────────
 function loadTodos() {
@@ -100,17 +178,6 @@ function buildChips(t) {
   return c;
 }
 
-// ── Clock ────────────────────────────────────────────────
-function updateClock() {
-  const now = new Date();
-  const hh  = String(now.getHours()).padStart(2, '0');
-  const mm  = String(now.getMinutes()).padStart(2, '0');
-  document.getElementById('status-clock').textContent = hh + ':' + mm;
-}
-
-setInterval(updateClock, 10000);
-updateClock();
-
 // ── Alarm check (every 15 s) ─────────────────────────────
 let firedAlarms = {};
 try { firedAlarms = JSON.parse(localStorage.getItem('alarm-fired') || '{}'); } catch (e) {}
@@ -172,6 +239,7 @@ function switchTab(tab) {
   activeTab = tab;
   ['today', 'all', 'settings'].forEach(t => {
     document.getElementById('tab-' + t)?.classList.toggle('active', t === tab);
+    document.getElementById('btab-' + t)?.classList.toggle('active', t === tab);
   });
   render();
 }
@@ -252,7 +320,8 @@ function renderToday() {
     ${nextCard}
     <div class="sec-label">${todayTodos.length > 0 ? '타임라인' : ''}</div>
     ${tlHtml}
-  </div>`;
+  </div>
+  <button class="desk-add" onclick="openSheet()" aria-label="할 일 추가">＋</button>`;
 }
 
 function renderAll() {
@@ -307,7 +376,8 @@ function renderAll() {
     html += `<div class="empty"><div class="ei">📋</div><div class="et">아직 할 일이 없어요</div><div class="es">+ 버튼으로 추가해보세요</div></div>`;
   }
 
-  return html + '</div>';
+  return html + '</div>'
+    + `<button class="desk-add" onclick="openSheet()" aria-label="할 일 추가">＋</button>`;
 }
 
 function renderSettings() {
@@ -332,6 +402,13 @@ function renderSettings() {
           <span class="sett-arr">›</span>
         </div>
       </div>
+      <div class="sec-label">앱 설치</div>
+      <div class="sett-block">
+        <div class="sett-row" onclick="showInstallModal()">
+          <div class="sett-left"><span class="sett-ic">📲</span><span class="sett-name">앱으로 설치하기</span></div>
+          <span class="sett-arr">›</span>
+        </div>
+      </div>
       <div class="sec-label">데이터</div>
       <div class="sett-block">
         <div class="sett-row" onclick="if(confirm('모든 완료 항목을 삭제할까요?')){clearDone();render()}">
@@ -346,8 +423,8 @@ function renderSettings() {
       <div class="sec-label">앱 정보</div>
       <div class="sett-block">
         <div class="sett-row">
-          <div class="sett-left"><span class="sett-ic">📱</span><span class="sett-name">알람 투두</span></div>
-          <span class="sett-arr" style="font-size:.8rem;color:var(--text3)">v0.1 MVP</span>
+          <div class="sett-left"><span class="sett-ic">⏰</span><span class="sett-name">알람 투두</span></div>
+          <span class="sett-arr" style="font-size:.8rem;color:var(--text3)">v1.0</span>
         </div>
       </div>
     </div>
@@ -404,7 +481,7 @@ function toggleAndBack() {
   closeDetail();
 }
 
-// ── CRUD actions ─────────────────────────────────────────
+// ── CRUD ─────────────────────────────────────────────────
 function toggleDone(id) {
   const t = todos.find(t => t.id === id);
   if (t) t.done = !t.done;

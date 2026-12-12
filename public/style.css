@@ -1,4 +1,4 @@
-/* 2026-12-12 14:00:09 */
+/* 2026-12-12 15:14:28 */
 
 /* ── Design tokens ── */
 :root {
@@ -9,6 +9,8 @@
   --text:#EEEEF8; --text2:#9090B0; --text3:#44445A;
   --border:rgba(255,255,255,.07); --border2:rgba(255,255,255,.13);
   --shadow:0 32px 80px rgba(0,0,0,.5);
+  --header-h:60px;
+  --bnav-h:72px;
 }
 
 @media(prefers-color-scheme:light) {
@@ -32,57 +34,90 @@
 
 /* ── Reset ── */
 *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent }
-html,body { height:100% }
+html { height:100% }
 
 body {
   background:var(--bg); color:var(--text);
   font-family:'Noto Sans KR',system-ui,sans-serif;
   font-size:15px; line-height:1.5;
-  display:flex; align-items:center; justify-content:center;
   -webkit-font-smoothing:antialiased;
   min-height:100vh;
+  padding-top:var(--header-h);
 }
 
-/* ── Phone frame ── */
-.phone {
-  width:390px; height:844px;
-  background:var(--bg);
-  border-radius:44px;
-  overflow:hidden;
-  display:flex; flex-direction:column;
-  position:relative;
-  box-shadow:0 0 0 1px var(--border2),var(--shadow);
+/* ── App header ── */
+.app-header {
+  position:fixed; top:0; left:0; right:0; height:var(--header-h);
+  background:var(--surf); border-bottom:1px solid var(--border2);
+  display:flex; align-items:center; gap:12px;
+  padding:0 20px; z-index:50;
 }
 
-@media(max-width:430px) {
-  body { align-items:flex-start }
-  .phone { width:100%; height:100vh; height:100dvh; border-radius:0; box-shadow:none }
+.ah-logo {
+  font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:800;
+  letter-spacing:-.02em; color:var(--text); white-space:nowrap;
+  display:flex; align-items:center; gap:7px;
+}
+.ah-logo span { color:var(--text) }
+
+/* Desktop tab nav */
+.ah-tabs {
+  display:flex; gap:4px; margin-left:16px; flex:1;
+}
+.ah-tab {
+  background:none; border:none; border-radius:10px;
+  padding:7px 14px; cursor:pointer; color:var(--text2);
+  font-family:'Noto Sans KR',sans-serif; font-size:.875rem; font-weight:600;
+  transition:background .15s,color .15s; white-space:nowrap;
+}
+.ah-tab:hover { background:var(--surf2); color:var(--text) }
+.ah-tab.active { background:var(--accent-dim); color:var(--accent) }
+
+/* Install button */
+.install-btn {
+  display:flex; align-items:center; gap:5px;
+  background:var(--surf2); border:1px solid var(--border2);
+  border-radius:10px; padding:7px 13px; cursor:pointer;
+  color:var(--text); font-family:'Noto Sans KR',sans-serif;
+  font-size:.8125rem; font-weight:600; white-space:nowrap;
+  transition:background .15s,border-color .15s;
+  flex-shrink:0;
+}
+.install-btn:hover { background:var(--surf3); border-color:var(--accent) }
+.ib-icon { font-size:1rem; color:var(--accent) }
+
+/* Hide install button when running as PWA */
+@media(display-mode:standalone) {
+  .install-btn { display:none }
 }
 
-/* ── Status bar ── */
-.status-bar {
-  display:flex; justify-content:space-between; align-items:center;
-  padding:14px 28px 4px; flex-shrink:0;
+/* Mobile: hide desktop tabs, show icon only on install btn */
+@media(max-width:639px) {
+  .ah-tabs { display:none }
+  .ib-text { display:none }
+  .install-btn { padding:7px 10px; margin-left:auto }
+  body { padding-bottom:var(--bnav-h) }
 }
-.s-time {
-  font-family:'Syne',sans-serif; font-size:.875rem; font-weight:700;
-  font-variant-numeric:tabular-nums; color:var(--text);
-}
-.s-icons { display:flex; gap:5px; align-items:center; font-size:.8rem; color:var(--text) }
 
-/* ── Screen ── */
-.screen {
-  flex:1; overflow-y:auto; overflow-x:hidden;
-  overscroll-behavior:contain; scrollbar-width:none;
+/* Desktop: hide mobile bottom nav */
+@media(min-width:640px) {
+  .bnav { display:none }
+  .ah-logo { font-size:1.2rem }
 }
-.screen::-webkit-scrollbar { display:none }
 
-/* ── Bottom nav ── */
+/* ── Content wrapper ── */
+.content-wrap {
+  max-width:720px; margin:0 auto;
+  min-height:calc(100vh - var(--header-h));
+}
+
+/* ── Bottom nav (mobile) ── */
 .bnav {
+  position:fixed; bottom:0; left:0; right:0;
   display:flex; align-items:center;
   padding:8px 12px 20px;
-  background:var(--surf); border-top:1px solid var(--border);
-  flex-shrink:0; gap:4px;
+  background:var(--surf); border-top:1px solid var(--border2);
+  z-index:50; gap:4px;
 }
 .bnav-btn {
   flex:1; display:flex; flex-direction:column; align-items:center; gap:3px;
@@ -105,11 +140,31 @@ body {
 }
 .bnav-add:active { transform:scale(.92); box-shadow:0 2px 8px rgba(255,64,64,.3) }
 
-/* ── Shared ── */
-.view { padding-bottom:12px }
-.view-header { padding:16px 20px 12px }
-.vt { font-family:'Syne',sans-serif; font-size:1.5rem; font-weight:800; letter-spacing:-.02em }
+/* ── Shared view ── */
+.view { padding-bottom:24px }
+.view-header { padding:24px 20px 16px }
+.vt { font-family:'Syne',sans-serif; font-size:1.75rem; font-weight:800; letter-spacing:-.02em }
 .vs { font-size:.8125rem; color:var(--text2); margin-top:2px }
+
+/* Desktop: bigger heading */
+@media(min-width:640px) {
+  .view-header { padding:32px 20px 20px }
+  .vt { font-size:2rem }
+}
+
+/* Add FAB on desktop (since no bottom nav) */
+.desk-add {
+  display:none;
+  position:fixed; bottom:32px; right:max(32px, calc(50% - 360px + 32px));
+  width:56px; height:56px; border-radius:16px;
+  background:var(--accent); border:none; color:#fff;
+  font-size:1.75rem; cursor:pointer;
+  box-shadow:0 6px 24px rgba(255,64,64,.45);
+  align-items:center; justify-content:center;
+  transition:transform .1s,box-shadow .1s; z-index:40;
+}
+@media(min-width:640px) { .desk-add { display:flex } }
+.desk-add:active { transform:scale(.92) }
 
 .sec-label {
   font-size:.625rem; font-weight:700; letter-spacing:.09em;
@@ -228,25 +283,34 @@ body {
 .empty .et { font-size:.9375rem; color:var(--text2) }
 .empty .es { font-size:.8125rem; color:var(--text3); margin-top:4px }
 
-/* ── Add sheet ── */
+/* ── Sheet / Overlay ── */
 .overlay {
-  position:absolute; inset:0; background:rgba(0,0,0,.55);
-  z-index:10; opacity:0; transition:opacity .25s;
+  position:fixed; inset:0; background:rgba(0,0,0,.55);
+  z-index:60; opacity:0; transition:opacity .25s;
   pointer-events:none; backdrop-filter:blur(3px);
 }
 .overlay.open { opacity:1; pointer-events:auto }
 
 .sheet {
-  position:absolute; bottom:0; left:0; right:0;
+  position:fixed; bottom:0; left:0; right:0;
   background:var(--surf); border-radius:24px 24px 0 0;
-  padding:0 20px 36px; z-index:11;
+  padding:0 20px 36px; z-index:61;
   transform:translateY(100%);
   transition:transform .3s cubic-bezier(.32,.72,0,1);
-  max-height:88%; overflow-y:auto;
+  max-height:88vh; overflow-y:auto;
 }
 .sheet.open { transform:translateY(0) }
 .sh-handle { width:36px; height:4px; background:var(--border2); border-radius:2px; margin:12px auto 20px }
 .sh-title { font-family:'Syne',sans-serif; font-size:1.125rem; font-weight:800; margin-bottom:20px; letter-spacing:-.01em }
+
+@media(min-width:640px) {
+  .sheet {
+    left:50%; right:auto; transform:translateX(-50%) translateY(100%);
+    width:min(520px,100%); border-radius:24px; bottom:40px;
+    max-height:80vh;
+  }
+  .sheet.open { transform:translateX(-50%) translateY(0) }
+}
 
 .form-group { margin-bottom:14px }
 .form-label {
@@ -285,8 +349,8 @@ textarea.form-input { resize:none; min-height:68px }
 
 /* ── Detail overlay ── */
 .detail-overlay {
-  position:absolute; inset:0; background:var(--bg);
-  z-index:12; transform:translateX(100%);
+  position:fixed; inset:0; background:var(--bg);
+  z-index:62; transform:translateX(100%);
   transition:transform .3s cubic-bezier(.32,.72,0,1);
   display:flex; flex-direction:column; overflow:hidden;
 }
@@ -294,6 +358,7 @@ textarea.form-input { resize:none; min-height:68px }
 .detail-header {
   display:flex; align-items:center; gap:10px;
   padding:16px 20px; border-bottom:1px solid var(--border); flex-shrink:0;
+  padding-top:calc(16px + env(safe-area-inset-top));
 }
 .back-btn {
   background:var(--surf2); border:none; border-radius:10px;
@@ -314,6 +379,12 @@ textarea.form-input { resize:none; min-height:68px }
 .dt-icon { font-size:1.1rem; width:28px; text-align:center; flex-shrink:0 }
 .dt-label { font-size:.6875rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text2); margin-bottom:1px; font-family:'Syne',sans-serif }
 .dt-value { font-size:.9375rem; color:var(--text) }
+
+@media(min-width:640px) {
+  .detail-overlay { left:50%; right:auto; width:min(600px,100%); transform:translateX(calc(-50% + 100%)); border-radius:20px 20px 0 0 }
+  .detail-overlay.open { transform:translateX(-50%) }
+}
+
 .detail-actions {
   padding:16px 20px; display:grid; grid-template-columns:1fr 1fr; gap:10px; flex-shrink:0;
 }
@@ -329,9 +400,9 @@ textarea.form-input { resize:none; min-height:68px }
 
 /* ── Alarm banner ── */
 .alarm-banner {
-  position:absolute; top:0; left:0; right:0; z-index:20;
+  position:fixed; top:0; left:0; right:0; z-index:70;
   background:var(--surf); border-bottom:1px solid var(--border2);
-  padding:50px 20px 20px;
+  padding:calc(var(--header-h) + 12px) 20px 20px;
   transform:translateY(-100%);
   transition:transform .4s cubic-bezier(.32,.72,0,1);
   box-shadow:0 8px 32px rgba(0,0,0,.4);
@@ -377,5 +448,95 @@ textarea.form-input { resize:none; min-height:68px }
 }
 .toggle.on::after { transform:translateX(20px) }
 
+/* ── Install modal ── */
+.im-overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,.55);
+  z-index:80; opacity:0; transition:opacity .25s;
+  pointer-events:none; backdrop-filter:blur(4px);
+}
+.im-overlay.open { opacity:1; pointer-events:auto }
+
+.im-panel {
+  position:fixed; bottom:0; left:0; right:0;
+  background:var(--surf); border-radius:24px 24px 0 0;
+  padding:0 20px 40px; z-index:81;
+  transform:translateY(100%);
+  transition:transform .3s cubic-bezier(.32,.72,0,1);
+  max-height:85vh; overflow-y:auto;
+}
+.im-panel.open { transform:translateY(0) }
+
+@media(min-width:640px) {
+  .im-panel {
+    left:50%; right:auto; bottom:50%; transform:translateX(-50%) translateY(100%);
+    width:min(480px,100%); border-radius:20px;
+    transform:translateX(-50%) translateY(calc(50% + 60vh));
+    max-height:70vh;
+  }
+  .im-panel.open {
+    transform:translateX(-50%) translateY(50%);
+  }
+}
+
+.im-header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:20px 0 16px;
+  border-bottom:1px solid var(--border);
+}
+.im-title { font-family:'Syne',sans-serif; font-size:1.1rem; font-weight:800 }
+.im-close {
+  background:var(--surf2); border:none; border-radius:8px;
+  width:30px; height:30px; cursor:pointer; color:var(--text2);
+  font-size:.875rem; display:flex; align-items:center; justify-content:center;
+  transition:background .15s;
+}
+.im-close:hover { background:var(--surf3) }
+
+.im-tabs { display:flex; gap:6px; padding:14px 0; border-bottom:1px solid var(--border) }
+.im-tab {
+  flex:1; padding:9px; border-radius:10px; border:1.5px solid var(--border);
+  background:none; color:var(--text2); cursor:pointer;
+  font-family:'Noto Sans KR',sans-serif; font-size:.875rem; font-weight:600;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.im-tab.active { background:var(--accent-dim); border-color:var(--accent); color:var(--accent) }
+
+.im-content { padding:16px 0 }
+.im-note {
+  font-size:.8125rem; color:var(--text2); margin-bottom:16px;
+  background:var(--surf2); border-radius:10px; padding:10px 13px;
+}
+
+.im-steps { display:flex; flex-direction:column; gap:12px }
+.im-step {
+  display:flex; align-items:flex-start; gap:12px;
+  background:var(--surf2); border-radius:12px; padding:13px 14px;
+}
+.im-step-num {
+  width:26px; height:26px; border-radius:50%;
+  background:var(--accent); color:#fff;
+  font-family:'Syne',sans-serif; font-size:.8rem; font-weight:800;
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+.im-step-title { font-size:.875rem; font-weight:600; margin-bottom:3px }
+.im-step-desc { font-size:.8125rem; color:var(--text2); line-height:1.5 }
+
+.im-install-btn {
+  width:100%; margin-top:16px;
+  background:var(--accent); border:none; border-radius:12px;
+  padding:14px; color:#fff;
+  font-family:'Noto Sans KR',sans-serif; font-size:1rem; font-weight:600;
+  cursor:pointer; transition:opacity .15s;
+}
+.im-install-btn:disabled { opacity:.4; cursor:not-allowed }
+.im-install-btn:not(:disabled):active { opacity:.85 }
+.im-install-note { font-size:.8125rem; color:var(--text2); margin-top:12px; text-align:center; line-height:1.6 }
+
 /* ── Focus ── */
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+
+/* ── Side gutter consistency ── */
+@media(max-width:400px) {
+  .view-header,.timeline,.all-list,.settings-wrap,.next-card { padding-left:16px; padding-right:16px }
+  .next-card { margin-left:16px; margin-right:16px }
+}
