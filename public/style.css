@@ -11,6 +11,7 @@
   --shadow:0 32px 80px rgba(0,0,0,.5);
   --header-h:60px;
   --bnav-h:72px;
+  --content-w:720px;
 }
 @media(prefers-color-scheme:light) {
   :root:not([data-theme="dark"]) {
@@ -80,7 +81,7 @@ body {
 
 /* ── Content wrapper ── */
 .content-wrap {
-  max-width:720px; margin:0 auto;
+  max-width:var(--content-w); margin:0 auto;
   min-height:calc(100vh - var(--header-h));
 }
 
@@ -478,10 +479,18 @@ textarea.form-input { resize:none; min-height:68px }
 @media(min-width:640px) {
   body { padding-bottom:0 }
   .bnav { display:none; pointer-events:none }
-  .desk-add { display:flex }
   .ah-logo { font-size:1.2rem }
   .vt { font-size:2rem }
   .view-header { padding:32px 20px 20px }
+
+  /* 헤더 내용을 콘텐츠 칼럼에 정렬 */
+  .app-header { padding-inline:max(20px, calc(50% - var(--content-w) / 2)) }
+
+  /* FAB: 콘텐츠 오른쪽 끝 안쪽에 배치 */
+  .desk-add {
+    display:flex;
+    right:max(32px, calc(50% - var(--content-w) / 2 + 24px));
+  }
 
   /* 추가 시트: 중앙 모달 */
   .sheet {
@@ -503,7 +512,7 @@ textarea.form-input { resize:none; min-height:68px }
   /* 알람 배너: 콘텐츠 폭에 맞춘 카드 */
   .alarm-banner {
     left:50%; right:auto; transform:translateX(-50%) translateY(-200%);
-    width:min(720px,100%);
+    width:min(var(--content-w),100%);
     top:calc(var(--header-h) + 16px);
     border:1px solid var(--border2); border-radius:16px;
     box-shadow:0 12px 40px rgba(0,0,0,.35);
@@ -521,6 +530,10 @@ textarea.form-input { resize:none; min-height:68px }
   .detail-overlay.open { transform:translateX(0) }
   .detail-header { padding-top:20px }
 }
+
+/* 넓은 화면: 콘텐츠 칼럼 확대 */
+@media(min-width:1100px) { :root { --content-w:860px } }
+@media(min-width:1600px) { :root { --content-w:960px } }
 
 /* Small phone gutter */
 @media(max-width:400px) {
