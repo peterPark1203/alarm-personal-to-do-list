@@ -1042,12 +1042,37 @@ function checkSaveBtn() {
 }
 
 let toastTimer = null;
-function toast(msg) {
+
+function hideToast() {
+  document.getElementById('toast').classList.remove('show');
+}
+
+// msg: 제목줄 / detail: 무엇을 / where: 어디에 / action: { label, run }
+function toast(msg, detail, where, action) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
+  document.getElementById('toast-msg').textContent = msg;
+
+  const d = document.getElementById('toast-detail');
+  d.textContent = detail || '';
+  d.hidden = !detail;
+
+  const w = document.getElementById('toast-where');
+  w.textContent = where || '';
+  w.hidden = !where;
+
+  const a = document.getElementById('toast-action');
+  if (action) {
+    a.textContent = action.label;
+    a.hidden = false;
+    a.onclick = () => { hideToast(); action.run(); };
+  } else {
+    a.hidden = true;
+    a.onclick = null;
+  }
+
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+  toastTimer = setTimeout(hideToast, action ? 5000 : 2600);
 }
 
 function saveTodo() {
@@ -1057,6 +1082,7 @@ function saveTodo() {
   if (!title || !time) return;
 
   const wasEditing = !!editingId;
+  const savedRep   = currentRep;   // closeSheet 이후에도 쓰이므로 미리 확보
   if (wasEditing) {
     const t = todos.find(x => x.id === editingId);
     if (t) {
@@ -1071,9 +1097,23 @@ function saveTodo() {
 
   saveTodos();
   closeSheet();
-  if (isToday(time)) switchTab('today');
+
+  const onToday = isToday(time);
+  if (onToday) switchTab('today');
   else render();
-  toast(wasEditing ? '수정했어요' : '추가했어요');
+
+  // 어떤 내용이 · 언제 · 어느 화면에 저장됐는지 알려준다
+  // (오늘이 아닌 날짜로 저장하면 오늘 화면에 안 보여 저장이 안 된 것처럼 보인다)
+  const rep  = savedRep !== 'none' ? ` · ${REPEAT[savedRep]}` : '';
+  const when = onToday ? `오늘 ${fmtTime(time)}` : fmtDateTime(time);
+  const jump = !onToday && activeTab !== 'all';
+
+  toast(
+    (wasEditing ? '✏️ 수정했어요' : '✓ 추가했어요'),
+    `${title} · ${when}${rep}`,
+    onToday ? '오늘 목록에 있어요' : '오늘이 아니라 전체 목록에 있어요',
+    jump ? { label: '전체 보기', run: () => switchTab('all') } : null
+  );
 }
 
 // 미지원 브라우저에서는 음성 버튼 숨김

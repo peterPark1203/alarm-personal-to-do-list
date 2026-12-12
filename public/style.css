@@ -442,14 +442,34 @@ textarea.form-input { resize:none; min-height:68px }
 .toast {
   position:fixed; left:50%; bottom:92px; z-index:90;
   transform:translateX(-50%) translateY(12px);
+  width:min(420px, calc(100vw - 32px));
+  display:flex; align-items:center; gap:12px;
   background:var(--surf); color:var(--text);
-  border:1px solid var(--border2); border-radius:12px;
-  padding:11px 18px; font-size:.875rem; font-weight:600;
+  border:1px solid var(--border2); border-radius:14px;
+  padding:13px 14px 13px 16px;
   box-shadow:0 10px 32px rgba(0,0,0,.35);
   opacity:0; pointer-events:none;
   transition:opacity .2s, transform .2s;
 }
-.toast.show { opacity:1; transform:translateX(-50%) translateY(0) }
+.toast.show { opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto }
+.toast-body { flex:1; min-width:0 }
+.toast-msg {
+  font-size:.875rem; font-weight:700;
+  display:flex; align-items:center; gap:6px;
+}
+.toast-detail {
+  font-size:.8125rem; color:var(--text2); margin-top:3px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.toast-where { font-size:.75rem; color:var(--text3); margin-top:2px }
+.toast-action {
+  flex-shrink:0; background:var(--accent-dim); border:none;
+  border-radius:9px; padding:8px 13px; cursor:pointer;
+  color:var(--accent); font-family:'Noto Sans KR',sans-serif;
+  font-size:.8125rem; font-weight:700;
+  transition:background .15s;
+}
+.toast-action:hover { background:var(--accent); color:#fff }
 @media(min-width:640px) { .toast { bottom:40px } }
 
 /* ── Detail overlay ── */
