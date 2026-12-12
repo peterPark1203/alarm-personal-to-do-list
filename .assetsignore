@@ -1,0 +1,6 @@
+# 2026-12-12 14:18:02
+.git/
+.wrangler/
+node_modules/
+*.md
+wrangler.toml

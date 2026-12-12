@@ -1,0 +1,89 @@
+<!-- 2026-12-12 13:58:36 -->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>알람 투두</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Noto+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="phone" id="phone">
+  <div class="status-bar">
+    <span class="s-time" id="status-clock">00:00</span>
+    <div class="s-icons"><span>●●●</span><span>WiFi</span><span>🔋</span></div>
+  </div>
+
+  <div class="screen" id="screen"></div>
+
+  <nav class="bnav">
+    <button class="bnav-btn active" id="tab-today" onclick="switchTab('today')">
+      <span class="ni">☀️</span><span class="nl">오늘</span>
+    </button>
+    <button class="bnav-btn" id="tab-all" onclick="switchTab('all')">
+      <span class="ni">📋</span><span class="nl">전체</span>
+    </button>
+    <button class="bnav-add" onclick="openSheet()" aria-label="추가">＋</button>
+    <button class="bnav-btn" id="tab-settings" onclick="switchTab('settings')">
+      <span class="ni">⚙️</span><span class="nl">설정</span>
+    </button>
+  </nav>
+
+  <div class="overlay" id="overlay" onclick="closeSheet()"></div>
+
+  <div class="bottom-sheet sheet" id="add-sheet">
+    <div class="sh-handle"></div>
+    <div class="sh-title">새 할 일 추가</div>
+    <div class="form-group">
+      <label class="form-label" for="f-title">제목 *</label>
+      <input class="form-input" id="f-title" type="text" placeholder="무엇을 할까요?" maxlength="80" oninput="checkSaveBtn()">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="f-time">알람 시간 *</label>
+      <input class="form-input" id="f-time" type="datetime-local" oninput="checkSaveBtn()">
+    </div>
+    <div class="form-group">
+      <label class="form-label">반복</label>
+      <div class="rep-chips" id="rep-chips">
+        <button class="rep-chip sel" data-rep="none" onclick="selectRep(this)">반복 없음</button>
+        <button class="rep-chip" data-rep="daily" onclick="selectRep(this)">매일</button>
+        <button class="rep-chip" data-rep="weekly" onclick="selectRep(this)">매주</button>
+        <button class="rep-chip" data-rep="weekday" onclick="selectRep(this)">평일</button>
+        <button class="rep-chip" data-rep="monthly" onclick="selectRep(this)">매월</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="f-memo">메모</label>
+      <textarea class="form-input" id="f-memo" placeholder="추가 내용 (선택)" rows="2" maxlength="200"></textarea>
+    </div>
+    <button class="save-btn" id="save-btn" onclick="saveTodo()" disabled>저장하기</button>
+  </div>
+
+  <div class="detail-overlay" id="detail-overlay">
+    <div class="detail-header">
+      <button class="back-btn" onclick="closeDetail()">← 뒤로</button>
+    </div>
+    <div class="detail-body" id="detail-body"></div>
+    <div class="detail-actions" id="detail-actions"></div>
+  </div>
+
+  <div class="alarm-banner" id="alarm-banner">
+    <div class="ab-top">
+      <div class="ab-pulse">🔔</div>
+      <div>
+        <div class="ab-label">알람</div>
+        <div class="ab-title" id="ab-title">—</div>
+      </div>
+    </div>
+    <div class="ab-actions">
+      <button class="ab-btn ab-snooze" onclick="snoozeAlarm()">10분 후 다시</button>
+      <button class="ab-btn ab-done" onclick="doneAlarm()">완료 처리</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

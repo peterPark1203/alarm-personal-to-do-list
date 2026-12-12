@@ -1,0 +1,7 @@
+# 2026-12-12 14:17:06
+name = "alarm-personal-to-do-list"
+compatibility_date = "2026-12-12"
+account_id = "a33ba29287b4c61ce86bfe3f171af673"
+
+[assets]
+directory = "./public"
