@@ -13,6 +13,7 @@ let activeTab   = 'today';
 let currentRep  = 'none';
 let alarmTodoId = null;
 let detailId    = null;
+let editingId   = null;   // 수정 중인 항목 (null이면 새로 추가)
 let todos       = loadTodos();
 
 // ── PWA install ──────────────────────────────────────────
@@ -635,6 +636,13 @@ function checkAlarms() {
 
 setInterval(checkAlarms, 15000);
 
+// 알람 시간을 바꾸면 이전 시각의 발송 기록을 지워 새 시각에 다시 울리게 한다
+function clearFiredAlarm(id, alarmTime) {
+  if (!alarmTime) return;
+  delete firedAlarms[id + '_' + alarmTime.slice(0, 16)];
+  try { localStorage.setItem('alarm-fired', JSON.stringify(firedAlarms)); } catch (e) {}
+}
+
 function triggerAlarm(id) {
   const todo = todos.find(t => t.id === id);
   if (!todo) return;
@@ -790,6 +798,7 @@ function renderAll() {
           <div class="ac-title">${esc(t.title)}</div>
           <div class="ac-time">⏰ ${t.alarmTime ? fmtDateTime(t.alarmTime) : '알람 없음'}${rep}</div>
         </div>
+        <button class="del-btn" onclick="event.stopPropagation();openSheet('${t.id}')" aria-label="수정">✏️</button>
         <button class="del-btn" onclick="event.stopPropagation();deleteTodo('${t.id}')" aria-label="삭제">🗑</button>
       </div>`;
     });
@@ -898,6 +907,7 @@ function openDetail(id) {
 
   document.getElementById('detail-actions').innerHTML = `
     <button class="da-btn da-del" onclick="deleteAndBack()">🗑 삭제</button>
+    <button class="da-btn da-edit" onclick="editFromDetail()">✏️ 수정</button>
     <button class="da-btn da-done ${todo.done ? 'undone' : ''}" onclick="toggleAndBack()">
       ${todo.done ? '↩ 미완료로' : '✓ 완료 처리'}
     </button>`;
@@ -922,6 +932,12 @@ function deleteAndBack() {
 function toggleAndBack() {
   if (detailId) toggleDone(detailId);
   closeDetail();
+}
+
+function editFromDetail() {
+  const id = detailId;
+  closeDetail();
+  if (id) setTimeout(() => openSheet(id), 180);
 }
 
 // ── CRUD ─────────────────────────────────────────────────
@@ -957,17 +973,29 @@ function testAlarm() {
   triggerAlarm(sample.id);
 }
 
-// ── Add sheet ────────────────────────────────────────────
-function openSheet() {
-  const now = new Date();
-  now.setHours(now.getHours() + 1, 0, 0, 0);
-  const local = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+// ── Add / Edit sheet ─────────────────────────────────────
+// id를 넘기면 수정 모드, 없으면 새로 추가
+function openSheet(id) {
+  const edit = id ? todos.find(t => t.id === id && !t.deleted) : null;
+  editingId = edit ? edit.id : null;
 
-  document.getElementById('f-time').value  = local;
-  document.getElementById('f-title').value = '';
-  document.getElementById('f-memo').value  = '';
-  currentRep = 'none';
-  document.querySelectorAll('.rep-chip').forEach(c => c.classList.toggle('sel', c.dataset.rep === 'none'));
+  if (edit) {
+    document.getElementById('f-title').value = edit.title || '';
+    document.getElementById('f-time').value  = edit.alarmTime || '';
+    document.getElementById('f-memo').value  = edit.memo || '';
+    currentRep = edit.repeat || 'none';
+  } else {
+    const now = new Date();
+    now.setHours(now.getHours() + 1, 0, 0, 0);
+    document.getElementById('f-time').value  = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    document.getElementById('f-title').value = '';
+    document.getElementById('f-memo').value  = '';
+    currentRep = 'none';
+  }
+
+  document.querySelector('.sh-title').textContent   = edit ? '할 일 수정' : '새 할 일 추가';
+  document.getElementById('save-btn').textContent   = edit ? '수정 완료'  : '저장하기';
+  document.querySelectorAll('.rep-chip').forEach(c => c.classList.toggle('sel', c.dataset.rep === currentRep));
   checkSaveBtn();
 
   const vb = document.getElementById('voice-box');
@@ -982,6 +1010,7 @@ function openSheet() {
 
 function closeSheet() {
   stopVoice();
+  editingId = null;
   document.getElementById('overlay').classList.remove('open');
   document.getElementById('add-sheet').classList.remove('open');
   if (detailId) closeDetail();
@@ -1004,7 +1033,18 @@ function saveTodo() {
   const memo  = document.getElementById('f-memo').value.trim();
   if (!title || !time) return;
 
-  todos.push({ id: uid(), title, memo, alarmTime: time, repeat: currentRep, done: false, createdAt: todayStr(), updatedAt: Date.now() });
+  if (editingId) {
+    const t = todos.find(x => x.id === editingId);
+    if (t) {
+      // 알람 시간을 바꿨으면 그 시각에 다시 울려야 하므로 발송 기록을 지운다
+      if (t.alarmTime !== time) clearFiredAlarm(t.id, t.alarmTime);
+      t.title = title; t.memo = memo; t.alarmTime = time; t.repeat = currentRep;
+      touch(t);
+    }
+  } else {
+    todos.push({ id: uid(), title, memo, alarmTime: time, repeat: currentRep, done: false, createdAt: todayStr(), updatedAt: Date.now() });
+  }
+
   saveTodos();
   closeSheet();
   if (isToday(time)) switchTab('today');

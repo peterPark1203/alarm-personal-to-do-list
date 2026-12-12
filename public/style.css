@@ -465,7 +465,7 @@ textarea.form-input { resize:none; min-height:68px }
 .dt-label { font-size:.6875rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text2); margin-bottom:1px; font-family:'Syne',sans-serif }
 .dt-value { font-size:.9375rem; color:var(--text) }
 .detail-actions {
-  padding:16px 20px; display:grid; grid-template-columns:1fr 1fr; gap:10px; flex-shrink:0;
+  padding:16px 20px; display:grid; grid-template-columns:repeat(3,1fr); gap:9px; flex-shrink:0;
 }
 .da-btn {
   padding:13px; border-radius:10px; border:none;
@@ -474,6 +474,7 @@ textarea.form-input { resize:none; min-height:68px }
 }
 .da-btn:active { opacity:.8 }
 .da-del  { background:var(--accent-dim); color:var(--accent) }
+.da-edit { background:var(--surf2);      color:var(--text) }
 .da-done { background:var(--green-dim);  color:var(--green) }
 .da-done.undone { background:var(--surf2); color:var(--text2) }
 
