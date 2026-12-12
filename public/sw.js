@@ -1,5 +1,5 @@
 // 2026-12-12 16:11:34
-const CACHE = 'alarm-todo-v3';
+const CACHE = 'alarm-todo-v4';
 const ASSETS = ['/', '/index.html', '/style.css', '/app.js', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', e => {
@@ -15,7 +15,10 @@ self.addEventListener('activate', e => {
 // 네트워크 우선 — 배포한 변경이 즉시 반영되고, 오프라인일 때만 캐시 사용
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  if (new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  if (url.origin !== location.origin) return;
+  // API는 절대 캐시하지 않음 — 낡은 인증/설정 응답이 돌아오면 동기화가 깨진다
+  if (url.pathname.startsWith('/api/')) return;
 
   e.respondWith(
     fetch(e.request)

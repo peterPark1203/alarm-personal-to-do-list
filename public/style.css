@@ -130,6 +130,11 @@ body {
   padding:9px 11px 10px; border-bottom:1px solid var(--border);
   margin-bottom:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
+.am-sync {
+  font-size:.6875rem; color:var(--text3);
+  padding:0 11px 8px;
+}
+.am-sync:empty { display:none }
 .am-item {
   display:block; width:100%; text-align:left;
   background:none; border:none; border-radius:8px;

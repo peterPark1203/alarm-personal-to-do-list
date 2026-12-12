@@ -62,10 +62,65 @@ async function verifyIdToken(token, clientId) {
   return payload;
 }
 
+// ── 세션 쿠키 (HMAC 서명, 90일) ───────────────────────────
+// 구글 ID 토큰은 1시간이면 만료되므로 로그인 때 한 번만 쓰고
+// 이후에는 서버가 발급한 장기 세션으로 인증한다.
+const SESSION_DAYS = 90;
+const COOKIE = 'sess';
+
+const b64url = bytes =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function hmacKey(secret) {
+  return crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']
+  );
+}
+
+async function signSession(user, secret) {
+  const payload = {
+    sub: user.sub, email: user.email, name: user.name, picture: user.picture,
+    exp: Date.now() + SESSION_DAYS * 86400_000,
+  };
+  const body = b64url(new TextEncoder().encode(JSON.stringify(payload)));
+  const sig  = await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode(body));
+  return body + '.' + b64url(sig);
+}
+
+async function readSession(req, secret) {
+  const raw = (req.headers.get('cookie') || '')
+    .split(';').map(s => s.trim())
+    .find(s => s.startsWith(COOKIE + '='));
+  if (!raw) return null;
+
+  const [body, sig] = raw.slice(COOKIE.length + 1).split('.');
+  if (!body || !sig) return null;
+
+  const valid = await crypto.subtle.verify(
+    'HMAC', await hmacKey(secret), b64urlToBytes(sig), new TextEncoder().encode(body)
+  );
+  if (!valid) return null;
+
+  try {
+    const p = JSON.parse(new TextDecoder().decode(b64urlToBytes(body)));
+    if (!p.exp || p.exp <= Date.now()) return null;
+    return p;
+  } catch { return null; }
+}
+
+const cookieHeader = (value, maxAge) =>
+  `${COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+
 async function requireUser(req, env) {
-  const auth = req.headers.get('authorization') || '';
-  const m = /^Bearer\s+(.+)$/i.exec(auth);
-  if (!m) return { error: json({ error: 'missing token' }, 401) };
+  // 1순위: 세션 쿠키
+  const sess = await readSession(req, env.SESSION_SECRET);
+  if (sess) return { user: { sub: sess.sub, email: sess.email, name: sess.name, picture: sess.picture } };
+
+  // 2순위: 구글 ID 토큰 (쿠키가 막힌 환경 대비)
+  const m = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') || '');
+  if (!m) return { error: json({ error: 'no session' }, 401) };
   try {
     const p = await verifyIdToken(m[1], env.GOOGLE_CLIENT_ID);
     return { user: { sub: p.sub, email: p.email, name: p.name, picture: p.picture } };
@@ -92,6 +147,39 @@ function mergeTodos(a = [], b = []) {
 async function handleApi(req, env, url) {
   if (url.pathname === '/api/config') {
     return json({ clientId: env.GOOGLE_CLIENT_ID || null });
+  }
+
+  // 로그인: 구글 ID 토큰 → 장기 세션 쿠키 교환
+  if (url.pathname === '/api/session') {
+    if (req.method === 'POST') {
+      let body;
+      try { body = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
+      if (!body?.credential) return json({ error: 'missing credential' }, 400);
+
+      let p;
+      try { p = await verifyIdToken(body.credential, env.GOOGLE_CLIENT_ID); }
+      catch (e) { return json({ error: 'invalid token', detail: e.message }, 401); }
+
+      const user = { sub: p.sub, email: p.email, name: p.name, picture: p.picture };
+      const cookie = await signSession(user, env.SESSION_SECRET);
+      const res = json({ user });
+      res.headers.append('set-cookie', cookieHeader(cookie, SESSION_DAYS * 86400));
+      return res;
+    }
+
+    if (req.method === 'GET') {
+      const sess = await readSession(req, env.SESSION_SECRET);
+      if (!sess) return json({ error: 'no session' }, 401);
+      return json({ user: { sub: sess.sub, email: sess.email, name: sess.name, picture: sess.picture } });
+    }
+
+    if (req.method === 'DELETE') {
+      const res = json({ ok: true });
+      res.headers.append('set-cookie', cookieHeader('', 0));
+      return res;
+    }
+
+    return json({ error: 'method not allowed' }, 405);
   }
 
   if (url.pathname === '/api/todos') {

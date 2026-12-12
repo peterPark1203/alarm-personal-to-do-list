@@ -290,10 +290,15 @@ function openSheetWithVoice() {
 }
 
 // ── 계정 & 동기화 ────────────────────────────────────────
-let idToken   = null;
-let account   = null;
-let syncTimer = null;
-let clientId  = null;
+let account    = null;
+let syncTimer  = null;
+let clientId   = null;
+let syncing    = false;   // 요청 진행 중 (중복 전송 방지)
+let syncAgain  = false;   // 진행 중에 들어온 변경 → 끝나고 한 번 더
+let lastSyncAt = 0;
+
+const SYNC_INTERVAL = 60_000;   // 주기 동기화
+const SYNC_DEBOUNCE = 1200;     // 변경 후 묶어서 전송
 
 function setSyncDot(state) {
   const d = document.getElementById('sync-dot');
@@ -304,17 +309,20 @@ function setSyncDot(state) {
 
 async function initAuth() {
   try {
-    const cfg = await fetch('/api/config').then(r => r.json());
+    const cfg = await fetch('/api/config', { cache: 'no-store' }).then(r => r.json());
     clientId = cfg.clientId;
   } catch (e) { return; }
   if (!clientId) return;   // 아직 클라이언트 ID 미설정 → 로그인 UI 숨김
 
-  // 저장된 토큰으로 세션 복원
-  const saved = localStorage.getItem(TOK_KEY);
-  if (saved && !isTokenExpired(saved)) {
-    idToken = saved;
-    await syncNow();
-  }
+  // 서버 세션 쿠키로 복원 (구글 토큰과 달리 90일 유지)
+  try {
+    const r = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
+    if (r.ok) {
+      const { user } = await r.json();
+      showAccount(user);
+      await syncNow();
+    }
+  } catch (e) {}
 
   waitForGsi(() => {
     google.accounts.id.initialize({
@@ -347,17 +355,23 @@ function renderGoogleButton() {
   });
 }
 
-function isTokenExpired(tok) {
-  try {
-    const p = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return !p.exp || p.exp * 1000 <= Date.now() + 30_000;
-  } catch (e) { return true; }
-}
-
 async function onGoogleCredential(res) {
-  idToken = res.credential;
-  localStorage.setItem(TOK_KEY, idToken);
-  await syncNow(true);
+  setSyncDot('syncing');
+  // 구글 토큰은 여기서 한 번만 사용 — 서버가 장기 세션 쿠키로 교환해준다
+  try {
+    const r = await fetch('/api/session', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ credential: res.credential }),
+    });
+    if (!r.ok) { setSyncDot('err'); return; }
+    const { user } = await r.json();
+    showAccount(user);
+    await syncNow(true);
+  } catch (e) {
+    setSyncDot('err');
+  }
 }
 
 function showAccount(u) {
@@ -381,46 +395,39 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#acct-menu') && !e.target.closest('#acct-btn')) m.hidden = true;
 });
 
-function signOut() {
+async function signOut() {
   try { google.accounts.id.disableAutoSelect(); } catch (e) {}
-  idToken = null;
-  account = null;
+  try { await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' }); } catch (e) {}
   localStorage.removeItem(TOK_KEY);
-  document.getElementById('acct-btn').hidden = true;
-  document.getElementById('acct-menu').hidden = true;
-  document.getElementById('sync-dot').hidden = true;
-  renderGoogleButton();
+  handleSignedOut();
+}
+
+// 손대지 않은 샘플 데이터는 계정에 올리지 않는다
+function pushPayload() {
+  const seeded = localStorage.getItem(SEED_KEY) === '1';
+  return JSON.stringify({ todos: seeded ? [] : todos });
 }
 
 // 서버와 양방향 동기화 (서버가 병합 후 최종본을 돌려줌)
-async function syncNow(force = false) {
-  if (!idToken) return;
-  if (isTokenExpired(idToken)) {
-    localStorage.removeItem(TOK_KEY);
-    idToken = null;
-    if (account) { account = null; document.getElementById('acct-btn').hidden = true; renderGoogleButton(); }
-    return;
-  }
+async function syncNow() {
+  if (!account) return;
+  if (syncing) { syncAgain = true; return; }   // 진행 중이면 끝난 뒤 한 번 더
 
+  syncing = true;
+  clearTimeout(syncTimer);
+  syncTimer = null;
   setSyncDot('syncing');
-  const seeded = localStorage.getItem(SEED_KEY) === '1';
-  const push   = seeded && !force ? [] : todos;
 
   try {
     const res = await fetch('/api/todos', {
       method: 'PUT',
-      headers: { 'authorization': 'Bearer ' + idToken, 'content-type': 'application/json' },
-      body: JSON.stringify({ todos: push }),
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: pushPayload(),
     });
 
-    if (res.status === 401) {
-      localStorage.removeItem(TOK_KEY);
-      idToken = null; account = null;
-      document.getElementById('acct-btn').hidden = true;
-      setSyncDot(''); document.getElementById('sync-dot').hidden = true;
-      renderGoogleButton();
-      return;
-    }
+    if (res.status === 401) { handleSignedOut(); return; }
     if (!res.ok) throw new Error('sync ' + res.status);
 
     const data = await res.json();
@@ -431,22 +438,74 @@ async function syncNow(force = false) {
     localStorage.removeItem(SEED_KEY);
     persistLocal();
     render();
+    lastSyncAt = Date.now();
     setSyncDot('ok');
+    updateSyncLabel();
   } catch (e) {
     setSyncDot('err');
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; syncNow(); }
   }
 }
 
-function queueSync() {
-  if (!idToken) return;
+// 디바운스 대기 중인 변경을 즉시 전송 (탭 종료/앱 전환 직전)
+// keepalive 로 페이지가 사라져도 요청이 끝까지 간다
+function flushSync() {
+  if (!account || !syncTimer) return;
   clearTimeout(syncTimer);
-  setSyncDot('syncing');
-  syncTimer = setTimeout(() => syncNow(true), 1200);
+  syncTimer = null;
+  try {
+    fetch('/api/todos', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: { 'content-type': 'application/json' },
+      body: pushPayload(),
+    }).catch(() => {});
+  } catch (e) {}
 }
 
-// 다른 기기 변경사항 가져오기
-addEventListener('focus', () => { if (idToken) syncNow(); });
-addEventListener('online', () => { if (idToken) syncNow(true); });
+function updateSyncLabel() {
+  const el = document.getElementById('acct-sync-at');
+  if (!el) return;
+  el.textContent = lastSyncAt
+    ? '마지막 동기화 ' + new Date(lastSyncAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+    : '';
+}
+
+function handleSignedOut() {
+  account = null;
+  document.getElementById('acct-btn').hidden = true;
+  document.getElementById('acct-menu').hidden = true;
+  document.getElementById('sync-dot').hidden = true;
+  renderGoogleButton();
+}
+
+function queueSync() {
+  if (!account) return;
+  clearTimeout(syncTimer);
+  setSyncDot('syncing');
+  syncTimer = setTimeout(syncNow, SYNC_DEBOUNCE);
+}
+
+// 주기 동기화 — 화면이 보일 때만 돌려 배터리/데이터 낭비를 줄인다
+setInterval(() => {
+  if (account && !document.hidden) syncNow();
+}, SYNC_INTERVAL);
+
+// 다른 기기 변경사항 가져오기 — 모바일은 focus가 안 올 때가 많아
+// visibilitychange / pageshow 까지 함께 건다
+addEventListener('focus',  () => { if (account) syncNow(); });
+addEventListener('online', () => { if (account) syncNow(); });
+addEventListener('pageshow', () => { if (account) syncNow(); });
+
+// 탭을 닫거나 앱을 전환할 때 대기 중인 변경을 흘리지 않도록 즉시 전송
+addEventListener('pagehide', flushSync);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) flushSync();
+  else if (account)    syncNow();
+});
 
 // ── Persistence ─────────────────────────────────────────
 function loadTodos() {
