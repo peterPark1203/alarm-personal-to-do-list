@@ -5,8 +5,14 @@ const REPEAT      = { none:'반복 없음', daily:'매일', weekly:'매주', wee
 const REPEAT_ICON = { none:'', daily:'🔄', weekly:'📅', weekday:'💼', monthly:'🗓️' };
 
 // loadTodos()가 초기화 시점에 참조하므로 반드시 상단에 선언
-const SEED_KEY = 'alarm-todo-seed';
-const TOK_KEY  = 'alarm-todo-token';
+const SEED_KEY  = 'alarm-todo-seed';
+const TOK_KEY   = 'alarm-todo-token';
+const META_KEY  = 'alarm-todo-meta';
+
+// 내보내기 메타 — 서버와 함께 동기화되어 기기 간 같은 시트를 쓴다
+let exportMeta = (() => {
+  try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch (e) { return {}; }
+})();
 
 // ── State ───────────────────────────────────────────────
 let activeTab   = 'today';
@@ -322,6 +328,7 @@ async function initAuth() {
       const { user } = await r.json();
       showAccount(user);
       await syncNow();
+      setTimeout(autoExportIfDue, 1500);   // 동기화로 메타를 받은 뒤 확인
     }
   } catch (e) {}
 
@@ -406,7 +413,11 @@ async function signOut() {
 // 손대지 않은 샘플 데이터는 계정에 올리지 않는다
 function pushPayload() {
   const seeded = localStorage.getItem(SEED_KEY) === '1';
-  return JSON.stringify({ todos: seeded ? [] : todos });
+  return JSON.stringify({ todos: seeded ? [] : todos, meta: exportMeta });
+}
+
+function persistMeta() {
+  try { localStorage.setItem(META_KEY, JSON.stringify(exportMeta)); } catch (e) {}
 }
 
 // 서버와 양방향 동기화 (서버가 병합 후 최종본을 돌려줌)
@@ -436,6 +447,7 @@ async function syncNow() {
 
     // 서버가 병합한 최종본을 로컬에 반영
     todos = data.todos;
+    if (data.meta) { exportMeta = { ...exportMeta, ...data.meta }; persistMeta(); }
     localStorage.removeItem(SEED_KEY);
     persistLocal();
     render();
@@ -507,6 +519,231 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushSync();
   else if (account)    syncNow();
 });
+
+// ── 주간 구글 시트 내보내기 ────────────────────────────────
+// drive.file 범위만 사용 — 이 앱이 만든 시트에만 접근하므로 구글 심사가 필요 없다
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+let tokenClient = null;
+let exporting   = false;
+
+// ISO 주차: 목요일이 속한 해를 기준으로 한다
+function isoWeekKey(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((t - yearStart) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+// 해당 주차의 월요일 00:00 ~ 일요일 24:00
+function weekRange(key) {
+  const [y, w] = key.split('-W').map(Number);
+  const jan4 = new Date(y, 0, 4);
+  const mon = new Date(jan4);
+  mon.setDate(jan4.getDate() - ((jan4.getDay() || 7) - 1) + (w - 1) * 7);
+  mon.setHours(0, 0, 0, 0);
+  const end = new Date(mon);
+  end.setDate(mon.getDate() + 7);
+  return { start: mon, end };
+}
+
+function prevWeekKey(key) {
+  const { start } = weekRange(key);
+  start.setDate(start.getDate() - 7);
+  return isoWeekKey(start);
+}
+
+// 아직 내보내지 않은 주차들 (지난 주까지, 최대 12주)
+function pendingWeeks() {
+  const thisWeek = isoWeekKey(new Date());
+  let cursor = prevWeekKey(thisWeek);          // 이번 주는 아직 안 끝났으므로 제외
+  const last = exportMeta.lastExportedWeek;
+  const out = [];
+  while (cursor > (last || '') && out.length < 12) {
+    out.unshift(cursor);
+    cursor = prevWeekKey(cursor);
+  }
+  return out;
+}
+
+function weekRows(key) {
+  const { start, end } = weekRange(key);
+  const rows = activeTodos()
+    .filter(t => {
+      if (!t.alarmTime) return false;
+      const d = new Date(t.alarmTime);
+      return d >= start && d < end;
+    })
+    .sort((a, b) => a.alarmTime.localeCompare(b.alarmTime))
+    .map(t => {
+      const d = new Date(t.alarmTime);
+      return [
+        t.alarmTime.slice(0, 10),
+        ['일','월','화','수','목','금','토'][d.getDay()],
+        fmtTime(t.alarmTime),
+        t.title || '',
+        t.memo || '',
+        REPEAT[t.repeat] || '반복 없음',
+        t.done ? '완료' : '미완료',
+      ];
+    });
+  return rows;
+}
+
+function gapi(url, opts, token) {
+  return fetch(url, {
+    ...opts,
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...(opts.headers || {}) },
+  }).then(async r => {
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 180)}`);
+    return r.json();
+  });
+}
+
+// 액세스 토큰 요청. silent=true면 동의 창 없이 시도하고, 안 되면 포기한다
+function getDriveToken(silent) {
+  return new Promise((resolve, reject) => {
+    if (!window.google?.accounts?.oauth2) return reject(new Error('구글 라이브러리 로딩 전'));
+    if (!tokenClient) {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: DRIVE_SCOPE,
+        callback: () => {},
+      });
+    }
+    tokenClient.callback = res => {
+      if (res.error || !res.access_token) return reject(new Error(res.error || '토큰 없음'));
+      resolve(res.access_token);
+    };
+    tokenClient.error_callback = err => reject(new Error(err?.type || '동의 취소'));
+    try { tokenClient.requestAccessToken({ prompt: silent ? '' : 'consent' }); }
+    catch (e) { reject(e); }
+  });
+}
+
+async function ensureSpreadsheet(token) {
+  if (exportMeta.spreadsheetId) {
+    // 파일이 지워졌을 수도 있으니 확인
+    try {
+      const s = await gapi(`https://sheets.googleapis.com/v4/spreadsheets/${exportMeta.spreadsheetId}?fields=spreadsheetId,spreadsheetUrl,sheets.properties.title`, {}, token);
+      return s;
+    } catch (e) { exportMeta.spreadsheetId = null; }
+  }
+  const created = await gapi('https://sheets.googleapis.com/v4/spreadsheets', {
+    method: 'POST',
+    body: JSON.stringify({ properties: { title: '알람 투두 기록' } }),
+  }, token);
+  exportMeta.spreadsheetId  = created.spreadsheetId;
+  exportMeta.spreadsheetUrl = created.spreadsheetUrl;
+  return created;
+}
+
+const HEADER = ['날짜', '요일', '시각', '제목', '메모', '반복', '상태'];
+
+// pointer: 내보내기 완료로 표시할 주차 (끝나지 않은 이번 주는 포함하지 않는다)
+async function exportWeeks(weeks, { silent = false, pointer = null } = {}) {
+  if (exporting || !weeks.length) return { exported: 0 };
+
+  // 기록이 없는 주차는 건너뛴다 — 빈 탭만 잔뜩 생기는 걸 막는다
+  const planned = weeks.map(wk => ({ wk, rows: weekRows(wk) })).filter(x => x.rows.length);
+  if (!planned.length) {
+    if (pointer) { exportMeta.lastExportedWeek = pointer; saveTodos(); }
+    return { exported: 0, empty: true };
+  }
+
+  exporting = true;
+  try {
+    const token = await getDriveToken(silent);
+    const sheet = await ensureSpreadsheet(token);
+    exportMeta.spreadsheetUrl = sheet.spreadsheetUrl || exportMeta.spreadsheetUrl;
+
+    const existing = new Set((sheet.sheets || []).map(s => s.properties.title));
+    let done = 0;
+
+    for (const { wk, rows } of planned) {
+      if (!existing.has(wk)) {
+        await gapi(`https://sheets.googleapis.com/v4/spreadsheets/${exportMeta.spreadsheetId}:batchUpdate`, {
+          method: 'POST',
+          body: JSON.stringify({ requests: [{ addSheet: { properties: { title: wk } } }] }),
+        }, token);
+      }
+      const { start, end } = weekRange(wk);
+      const endShow = new Date(end); endShow.setDate(endShow.getDate() - 1);
+      const label = `${wk}  (${start.getMonth()+1}/${start.getDate()} ~ ${endShow.getMonth()+1}/${endShow.getDate()})`;
+
+      await gapi(
+        `https://sheets.googleapis.com/v4/spreadsheets/${exportMeta.spreadsheetId}/values/${encodeURIComponent(`'${wk}'!A1`)}?valueInputOption=USER_ENTERED`,
+        { method: 'PUT', body: JSON.stringify({ values: [[label], HEADER, ...rows] }) },
+        token
+      );
+      done++;
+    }
+
+    if (pointer) exportMeta.lastExportedWeek = pointer;
+    exportMeta.lastExportedAt = Date.now();
+    saveTodos();                 // 메타를 서버에 동기화
+    renderSettingsIfActive();
+    return { exported: done, url: exportMeta.spreadsheetUrl };
+  } finally {
+    exporting = false;
+  }
+}
+
+const openSheetAction = () => exportMeta.spreadsheetUrl
+  ? { label: '시트 열기', run: () => window.open(exportMeta.spreadsheetUrl, '_blank', 'noopener') }
+  : null;
+
+async function exportNow() {
+  const thisWeek = isoWeekKey(new Date());
+  const weeks = [...new Set([...pendingWeeks(), thisWeek])];   // 이번 주는 현재까지 내용으로 포함
+  toast('⏳ 시트로 내보내는 중…');
+  try {
+    // 이번 주는 아직 안 끝났으므로 완료 표시는 지난 주까지만
+    const r = await exportWeeks(weeks, { pointer: prevWeekKey(thisWeek) });
+    if (r.empty) {
+      toast('내보낼 기록이 없어요', '알람이 설정된 할 일이 있어야 시트에 기록됩니다');
+      return;
+    }
+    toast('📄 구글 시트에 저장했어요',
+      `${r.exported}개 주차 저장 · 이번 주(${thisWeek}) 포함`,
+      '내 드라이브의 "알람 투두 기록" 파일',
+      openSheetAction());
+  } catch (e) {
+    toast('내보내기 실패', String(e.message || e).slice(0, 90), '다시 시도해주세요');
+  }
+}
+
+// 앱을 열었을 때 밀린 주차가 있으면 조용히 내보낸다 (이미 권한을 준 경우에만)
+async function autoExportIfDue() {
+  if (!account || !exportMeta.autoExport) return;
+  const weeks = pendingWeeks();
+  if (!weeks.length) return;
+  try {
+    const r = await exportWeeks(weeks, { silent: true, pointer: weeks[weeks.length - 1] });
+    if (r.exported) {
+      toast('📄 주간 기록을 시트에 저장했어요',
+        `${r.exported}개 주차 자동 저장`,
+        '내 드라이브의 "알람 투두 기록" 파일',
+        openSheetAction());
+    }
+  } catch (e) { /* 조용히 실패 — 설정에서 수동으로 가능 */ }
+}
+
+async function toggleAutoExport(el) {
+  const on = !el.classList.contains('on');
+  if (on) {
+    try { await getDriveToken(false); }      // 먼저 권한을 받아둔다
+    catch (e) { toast('권한이 필요해요', '구글 드라이브 접근을 허용해주세요'); return; }
+  }
+  el.classList.toggle('on', on);
+  exportMeta.autoExport = on;
+  saveTodos();
+  if (on) autoExportIfDue();
+}
+
+function renderSettingsIfActive() {
+  if (activeTab === 'settings') render();
+}
 
 // ── Persistence ─────────────────────────────────────────
 function loadTodos() {
@@ -850,6 +1087,34 @@ function renderSettings() {
           <span class="sett-arr">›</span>
         </div>
       </div>
+      <div class="sec-label">구글 시트 내보내기</div>
+      <div class="sett-block">
+        ${account ? `
+        <div class="sett-row" onclick="exportNow()">
+          <div class="sett-left"><span class="sett-ic">📄</span><span class="sett-name">지금 시트로 내보내기</span></div>
+          <span class="sett-arr">›</span>
+        </div>
+        <div class="sett-row">
+          <div class="sett-left"><span class="sett-ic">🔁</span><span class="sett-name">주간 자동 내보내기</span></div>
+          <button class="toggle ${exportMeta.autoExport ? 'on' : ''}" onclick="toggleAutoExport(this)"></button>
+        </div>
+        ${exportMeta.spreadsheetUrl ? `
+        <div class="sett-row" onclick="window.open('${esc(exportMeta.spreadsheetUrl)}','_blank','noopener')">
+          <div class="sett-left"><span class="sett-ic">🔗</span><span class="sett-name">시트 열기</span></div>
+          <span class="sett-arr">›</span>
+        </div>` : ''}
+        ` : `
+        <div class="sett-row" style="cursor:default">
+          <div class="sett-left"><span class="sett-ic">🔒</span><span class="sett-name" style="color:var(--text2)">로그인하면 사용할 수 있어요</span></div>
+        </div>`}
+      </div>
+      ${account ? `<div class="sett-note">
+        ${exportMeta.lastExportedWeek
+          ? `마지막 내보낸 주차 ${esc(exportMeta.lastExportedWeek)}`
+          : '아직 내보낸 기록이 없어요'}
+        · 앱이 만든 시트에만 접근합니다
+      </div>` : ''}
+
       <div class="sec-label">앱 설치</div>
       <div class="sett-block">
         <div class="sett-row" onclick="showInstallModal()">

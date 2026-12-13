@@ -555,6 +555,7 @@ textarea.form-input { resize:none; min-height:68px }
 .sett-name { font-size:.9375rem; font-weight:500 }
 .sett-arr  { color:var(--text3); font-size:.875rem }
 .sett-ver  { text-align:center; font-size:.75rem; color:var(--text3); padding:8px 0 4px }
+.sett-note { font-size:.75rem; color:var(--text3); padding:0 4px 14px; margin-top:-8px; line-height:1.6 }
 .toggle {
   width:46px; height:26px; background:var(--surf3); border-radius:13px;
   position:relative; cursor:pointer; border:none; transition:background .2s;

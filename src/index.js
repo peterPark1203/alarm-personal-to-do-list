@@ -189,7 +189,12 @@ async function handleApi(req, env, url) {
 
     if (req.method === 'GET') {
       const stored = await env.TODOS.get(key, 'json');
-      return json({ user, todos: stored?.todos ?? [], updatedAt: stored?.updatedAt ?? 0 });
+      return json({
+        user,
+        todos: stored?.todos ?? [],
+        meta: stored?.meta ?? {},
+        updatedAt: stored?.updatedAt ?? 0,
+      });
     }
 
     if (req.method === 'PUT') {
@@ -201,7 +206,15 @@ async function handleApi(req, env, url) {
 
       const stored = await env.TODOS.get(key, 'json');
       const merged = mergeTodos(stored?.todos ?? [], incoming.todos);
-      const payload = { todos: merged, updatedAt: Date.now() };
+
+      // 내보내기 메타(시트 ID, 마지막 내보낸 주차)는 기기 간 공유되어야 한다
+      const meta = { ...(stored?.meta ?? {}), ...(incoming.meta ?? {}) };
+      if (meta.lastExportedWeek && stored?.meta?.lastExportedWeek) {
+        // 주차는 뒤로 가지 않게 큰 값을 유지
+        meta.lastExportedWeek = [meta.lastExportedWeek, stored.meta.lastExportedWeek].sort().pop();
+      }
+
+      const payload = { todos: merged, meta, updatedAt: Date.now() };
       await env.TODOS.put(key, JSON.stringify(payload));
       return json({ user, ...payload });
     }
