@@ -612,10 +612,20 @@ function getDriveToken(silent) {
       });
     }
     tokenClient.callback = res => {
-      if (res.error || !res.access_token) return reject(new Error(res.error || '토큰 없음'));
+      if (res.error || !res.access_token) {
+        // 구글이 주는 원인 코드를 그대로 보여준다 (설정 문제 진단에 필요)
+        const detail = [res.error, res.error_description].filter(Boolean).join(': ');
+        return reject(new Error(detail || '토큰을 받지 못했어요'));
+      }
       resolve(res.access_token);
     };
-    tokenClient.error_callback = err => reject(new Error(err?.type || '동의 취소'));
+    tokenClient.error_callback = err => {
+      const map = {
+        popup_closed:          '동의 창을 닫으셨어요',
+        popup_failed_to_open:  '팝업이 차단됐어요. 브라우저 팝업 허용을 확인해주세요',
+      };
+      reject(new Error(map[err?.type] || err?.type || '동의 창을 열 수 없어요'));
+    };
     try { tokenClient.requestAccessToken({ prompt: silent ? '' : 'consent' }); }
     catch (e) { reject(e); }
   });
